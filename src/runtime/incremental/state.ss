@@ -68,7 +68,8 @@
 
 (defstruct incremental-session-state
   (machine source artifact tokens modes checkpoints capture? recognition-root source-index)
-  transparent: #t)
+  transparent: #t
+  final: #t)
 
 (def incremental-session? incremental-session-state?)
 
@@ -82,9 +83,9 @@
 ;;; ParseArtifact remains the only published parse result.
 (def incremental-session-recognition-root incremental-session-state-recognition-root)
 
-;; : (-> String Nat Nat String EditRecord)
 (defstruct edit-record (schema start-byte delete-byte-length inserted-text)
-  transparent: #t)
+  transparent: #t
+  final: #t)
 
 ;; : (-> Datum Boolean)
 (def edit? edit-record?)

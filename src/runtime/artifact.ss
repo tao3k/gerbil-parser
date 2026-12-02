@@ -48,9 +48,7 @@
         event-start
         event-end)
 
-;; parse-artifact-ref
-;; : (-> Alist Symbol Datum)
-(def (parse-artifact-ref artifact key)
+(def (parse-artifact-ref (artifact : :list) (key : :symbol))
   (alet (entry (assq key artifact))
     (cdr entry)))
 
@@ -96,9 +94,7 @@
 ;; : (-> Vector String)
 (def token-event-lexeme (cut vector-ref <> 3))
 
-;; event-offset
-;; : (-> Alist Vector Fixnum)
-(def (event-offset offsets event)
+(def (event-offset (offsets : :list) event)
   (alet (entry (assq (event-kind event) offsets))
     (vector-ref event (cdr entry))))
 
@@ -116,9 +112,7 @@
 ;; : (-> Vector Fixnum)
 (def event-end (cut event-offset +event-end-offsets+ <>))
 
-;; make-token-event
-;; : (-> Fixnum Token Vector)
-(def (make-token-event id source-token)
+(def (make-token-event (id : :fixnum) (source-token :~ token?)) => :vector
   (vector 'token id
           (token-kind source-token)
           (token-lexeme source-token)

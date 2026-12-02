@@ -14,14 +14,14 @@
    active (records :- :list) select?)
   final: #t)
 
-(def (make-fold-graph bytes digest (rules :- :vector) (navigation? #t) (select? #f))
+(def (make-fold-graph bytes digest (rules : :vector) (navigation? #t) (select? #f))
   => fold-graph-state
   (make-fold-graph-state (make-fold-index bytes digest navigation?) rules 0 #f '() select?))
 
 (def (active-id frame)
   (if (pair? frame) (car frame) (and frame (##vector-ref frame 3))))
 
-(def (fold-graph-start! (sink :- fold-graph-state) kind) => fold-graph-state
+(def (fold-graph-start! (sink : fold-graph-state) kind) => fold-graph-state
   (let* ((index (fold-graph-state-index sink))
          (rule (vector-ref (fold-graph-state-rules sink) kind))
          (parent (fold-graph-state-active sink))
@@ -66,13 +66,13 @@
       (capture! owner (car fields) start end)
       (loop (cdr fields)))))
 
-(def (fold-graph-token! (sink :- fold-graph-state) kind from until) => fold-graph-state
+(def (fold-graph-token! (sink : fold-graph-state) kind from until) => fold-graph-state
   (fold-index-token! (fold-graph-state-index sink) kind from until)
   (let (active (fold-graph-state-active sink))
     (when (vector? active) (capture-kind! active kind from until)))
   sink)
 
-(def (fold-graph-finish! (sink :- fold-graph-state)) => fold-graph-state
+(def (fold-graph-finish! (sink : fold-graph-state)) => fold-graph-state
   (let ((index (fold-graph-state-index sink)) (active (fold-graph-state-active sink)))
     (when active
       (fold-index-open index
@@ -103,7 +103,7 @@
     (fold-index-finish! index))
   sink)
 
-(def (fold-graph-publish! (sink :- fold-graph-state)) => :vector
+(def (fold-graph-publish! (sink : fold-graph-state)) => :vector
   (let* ((index (fold-index-publish! (fold-graph-state-index sink)))
          (records (reverse! (fold-graph-state-records sink))))
     (fold-graph-state-records-set! sink '())

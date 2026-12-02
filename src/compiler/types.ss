@@ -23,7 +23,7 @@
 (def SectionRows (List (Pair Symbol ParserList)))
 (def ConflictPolicy (Or (Exactly 'reject) (Exactly 'glr)))
 (def ExtraRows (List (Pair Symbol (Exactly '()))))
-(def (grammar-ir-section? entry)
+(def (grammar-ir-section? entry) => :boolean
   (let (type
     (case (car entry)
       ((schema compositionDigest) String)
@@ -35,7 +35,7 @@
       ((extras) ExtraRows)
       ((syntax-kinds terminals keywords parser-entrypoints recoveries flow) SectionRows)
       (else #f)))
-    (and type (element? type (cdr entry)))))
+    (if (and type (element? type (cdr entry))) #t #f)))
 (define-type (GrammarIR @ Type.)
   .element?: (lambda (value)
     (and (element? GrammarIRRows value)

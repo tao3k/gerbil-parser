@@ -12,7 +12,7 @@
         (only-in :gerbil-parser/src/runtime/token token-lexeme)
         (only-in :gerbil-parser/src/runtime/region-scanner
                  prepare-region-source prepare-scoped-region-source region-source-quote-end region-source-pair-end))
-(export make-shell-word-parser)
+(export shell-word-source make-shell-word-parser)
 
 (defstruct shell-word-source (spans text regions subscripts) final: #t)
 
@@ -24,14 +24,14 @@
 (def parameter-plan (part-plan-binding parts-plan 'parameter))
 (def subscript-regions (and parameter-plan (binding-plan-region-plan parameter-plan regions)))
 (def subscript-scopes (and parameter-plan (binding-plan-region-scopes parameter-plan regions)))
-(def (prepare-word token)
+(def (prepare-word (token : :vector))
   ;; Scanner-created token lexemes are read-only throughout this engine call.
   ;; Result publication owns its admitted copy; region preparation is needed
   ;; only when an actual quote or substitution is encountered.
   (let* ((spans (prepare-recognition-source token)) (text (token-lexeme token)))
     (values (make-shell-word-source spans text #f #f) text)))
 
-(def (word-regions source)
+(def (word-regions (source : shell-word-source))
   (or (shell-word-source-regions source)
       (let (context (prepare-region-source regions (shell-word-source-text source)))
         (shell-word-source-regions-set! source context)
@@ -40,7 +40,7 @@
 ;;; Bind projection signatures once. The grammar owns node/field/token names;
 ;;; this executor owns only typed recognition captures and character boundaries.
 (def projections (make-hash-table-eq))
-(def (bind! id signature)
+(def (bind! (id : :symbol) (signature : :list))
   (hash-put! projections id (result-plan-projection results id signature)))
 (bind! 'Word '((parts parts)))
 (bind! 'HereDocumentLine '((parts parts)))
@@ -57,17 +57,17 @@
        (bind! kind '((open span required) (prefix span optional) (name span optional) (subscript node optional) (operator span optional) (parts parts) (close span required)))
        (when subscript-regions (bind! 'ArraySubscript '((open span required) (parts parts) (close span required))))))))
   (cadr (part-plan-recipe parts-plan)))
-(def (project raw id start end captures)
+(def (project (raw : shell-word-source) (id : :symbol) (start : :fixnum) (end : :fixnum) (captures : :vector))
   (result-projection-build (hash-get projections id) (shell-word-source-spans raw) start end captures))
-(def (leaf raw kind start end)
+(def (leaf (raw : shell-word-source) (kind : :symbol) (start : :fixnum) (end : :fixnum))
   (project raw kind start end (vector (cons start end))))
 
-(def (word-subscript-regions source)
+(def (word-subscript-regions (source : shell-word-source))
   (or (shell-word-source-subscripts source)
       (let (context (prepare-scoped-region-source subscript-regions (shell-word-source-text source) subscript-scopes))
         (shell-word-source-subscripts-set! source context) context)))
 
-(def (parse-parameter raw text start end step)
+(def (parse-parameter (raw : shell-word-source) (text : :string) (start : :fixnum) (end : :fixnum) step)
   (let* ((binding (part-step-binding step))
          (body-start (+ start (part-step-opening step)))
          (body-end (- end (part-step-closing step)))
@@ -98,13 +98,13 @@
                   (and (> operator-end after-subscript) (cons after-subscript operator-end))
                   (cons operand-children operand-tokens) (cons body-end end)))))))
 
-(def (parse-quoted raw text start end kind opening-length closing-length)
+(def (parse-quoted (raw : shell-word-source) (text : :string) (start : :fixnum) (end : :fixnum) (kind : :symbol) (opening-length : :fixnum) (closing-length : :fixnum))
   (let ((body-start (+ start opening-length)) (body-end (- end closing-length)))
     (let-values (((parts interior) (parse-parts raw text body-start body-end kind)))
       (project raw kind start end
         (vector (cons start body-start) (cons parts interior) (cons body-end end))))))
 
-(def (parse-opaque-substitution raw text start end kind opening-length closing-length)
+(def (parse-opaque-substitution (raw : shell-word-source) (text : :string) (start : :fixnum) (end : :fixnum) (kind : :symbol) (opening-length : :fixnum) (closing-length : :fixnum))
   (let ((body-start (+ start opening-length)) (body-end (- end closing-length)))
     (project raw kind start end
       (vector (cons start body-start) (and (> body-end body-start) (cons body-start body-end)) (cons body-end end)))))
@@ -115,7 +115,7 @@
 ;;; this token-only sequence, so materialization retains the original tokens.
 ;;; Returns syntax parts, or final children when a declared field is supplied,
 ;;; together with their nonoverlapping source token sequence.
-(def (parse-parts raw text start end context (field #f))
+(def (parse-parts (raw : shell-word-source) (text : :string) (start : :fixnum) (end : :fixnum) context (field #f))
   (let (context-plan (cond ((not context) word-context)
                            ((eq? context 'HereDocument) here-context)
                            (else (part-plan-context parts-plan context))))
@@ -162,7 +162,7 @@
           (loop next (cons (if field (make-recognition-child field part) part) parts)
                 (recognition-sequence-append tokens produced)))))))
 
-(def (components token context id)
+(def (components (token : :vector) context (id : :symbol))
   (let-values (((raw text) (prepare-word token)))
     (let* ((length (string-length text)) (projection (hash-get projections id))
            (field (result-projection-parts-field projection)))
@@ -170,12 +170,12 @@
         (let-values (((value produced) (result-projection-build-parts projection
                         (shell-word-source-spans raw) 0 length parts tokens)))
           (values value (recognition-sequence->list produced)))))))
-(def (shell-word-components token) (components token #f 'Word))
-(def (shell-here-content-components token) (components token 'HereDocument 'HereDocumentLine))
+(def (shell-word-components (token : :vector)) (components token #f 'Word))
+(def (shell-here-content-components (token : :vector)) (components token 'HereDocument 'HereDocumentLine))
 
 ;;; An assignment is recognized only at a command position by the caller.
 ;;; It returns #f for ordinary words, or a node and ordered source tokens.
-(def (shell-assignment-components token)
+(def (shell-assignment-components (token : :vector))
   (let* ((text (token-lexeme token))
          (length (string-length text))
          (name-end (and assignment-plan (binding-plan-name-end assignment-plan text 0 length)))

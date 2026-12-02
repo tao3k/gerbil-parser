@@ -69,9 +69,8 @@
    (grammar-role-name name))
   (projections))
 
-;; : (-> Object Boolean)
-(def (grammar-role? value)
-  (element? GrammarRoleContract value))
+(def (grammar-role? value) => :boolean
+  (if (element? GrammarRoleContract value) #t #f))
 
 (defpoo-object-family
   (accessors
@@ -82,6 +81,5 @@
    (grammar-composition composition))
   (projections))
 
-;; : (-> Object Boolean)
-(def (grammar? value)
-  (element? GrammarContract value))
+(def (grammar? value) => :boolean
+  (if (element? GrammarContract value) #t #f))

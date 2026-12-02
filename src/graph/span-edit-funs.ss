@@ -100,7 +100,7 @@
           (check (cdr rest) end (span-edit-label e)))))
     (map cdr sorted)))
 
-(def (u8vector-concat chunks)
+(def (u8vector-concat (chunks : :list))
   (let* ((total (let loop ((cs chunks) (n 0))
                   (if (null? cs) n
                     (loop (cdr cs) (+ n (u8vector-length (car cs)))))))

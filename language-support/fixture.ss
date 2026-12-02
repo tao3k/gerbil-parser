@@ -3,7 +3,7 @@
 
 (import (for-syntax :std/misc/ports)
         :gerbil-parser/src/runtime/identity)
-(export defsyntax-fixture
+(export syntax-fixture defsyntax-fixture
         defsyntax-corpus
         syntax-fixture-copy
         syntax-fixture?
@@ -18,25 +18,25 @@
         syntax-fixture-required-kinds)
 
 ;; syntax-fixture
-;;   : (forall (k) (-> String String String String String String Symbol k (List Symbol) SyntaxFixture))
-;;   : (-> FixtureId Language Version Contract Digest Source Status RootKind (List Symbol) SyntaxFixture)
 ;;   | type SyntaxFixture = immutable native-syntax fixture evidence
 ;;   | doc m%
 ;;       Stores source identity, expected admission state, and CST obligations.
 ;;     %
-;; : (-> FixtureId LanguageId VersionId ContractId Digest SourceText Status RootKind (List Symbol) SyntaxFixture)
 (defstruct syntax-fixture
-  (id language version contract source-digest source
-      expected-status root-kind required-kinds)
+  ((id :- :string) (language :- :string) (version :- :string)
+   (contract :- :string) (source-digest :- :string) (source :- :string)
+   (expected-status :- :symbol) root-kind (required-kinds :- :list))
   transparent: #t final: #t)
 
 (def (syntax-fixture-copy fixture)
+  => syntax-fixture
   (unless (syntax-fixture? fixture) (error "expected syntax fixture" fixture))
-  (make-syntax-fixture (string-copy (syntax-fixture-id fixture))
-    (string-copy (syntax-fixture-language fixture)) (string-copy (syntax-fixture-version fixture))
-    (string-copy (syntax-fixture-contract fixture)) (string-copy (syntax-fixture-source-digest fixture))
-    (string-copy (syntax-fixture-source fixture)) (syntax-fixture-expected-status fixture)
-    (syntax-fixture-root-kind fixture) (map values (syntax-fixture-required-kinds fixture))))
+  (using ((fixture :- syntax-fixture))
+    (make-syntax-fixture (string-copy (syntax-fixture-id fixture))
+      (string-copy (syntax-fixture-language fixture)) (string-copy (syntax-fixture-version fixture))
+      (string-copy (syntax-fixture-contract fixture)) (string-copy (syntax-fixture-source-digest fixture))
+      (string-copy (syntax-fixture-source fixture)) (syntax-fixture-expected-status fixture)
+      (syntax-fixture-root-kind fixture) (map values (syntax-fixture-required-kinds fixture)))))
 
 ;;; Expansion resolves the source relative to its declaration. Runtime parsing
 ;;; therefore has no filesystem dependency, and content identity excludes paths.

@@ -8,7 +8,7 @@
         (only-in ./rust-runtime-aot rust-runtime-source))
 (export main)
 
-(def (write-generated-source output-path source)
+(def (write-generated-source (output-path : :string) (source : :string))
   (call-with-output-file output-path
     (lambda (port) (display source port))))
 

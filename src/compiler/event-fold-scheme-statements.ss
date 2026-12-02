@@ -18,18 +18,18 @@
 (export fold-scheme-statements fold-scheme-frame-statements fold-scheme-bindings fold-scheme-initial
         current-fold-scheme-counter fold-scheme-fresh-name)
 
-(def (fold-scheme-bindings initial)
+(def (fold-scheme-bindings (initial : :list))
   (let loop ((rest initial) (ordinal 0) (bindings '()))
     (if (null? rest) (reverse bindings)
       (loop (cdr rest) (+ ordinal 1)
             (cons (cons (caar rest) `(vector-ref slots ,ordinal)) bindings)))))
 
-(def (fold-scheme-initial initial)
+(def (fold-scheme-initial (initial : :list))
   `(vector ,@(map (lambda (entry)
                     (if (equal? (cadr entry) '(uint-stack)) ''() (cadr entry)))
                   initial)))
 
-(def (lvalue bindings name)
+(def (lvalue (bindings : :list) (name : :symbol))
   (let (entry (assq name bindings))
     (unless entry (error "unbound native fold transition slot" name))
     (cdr entry)))
@@ -42,7 +42,7 @@
 ;; only the total start-anchored horizontal scan, never state-dependent scans,
 ;; queries or scans across a nested frame. Lexical facts have no cache lookup,
 ;; allocation, invalidation table or request lifetime beyond their frame.
-(def (fold-scheme-frame-statements forms bindings indices helpers)
+(def (fold-scheme-frame-statements (forms : :list) (bindings : :list) (indices : :list) (helpers : :list))
   (let (plan (and (current-fold-scheme-tape-kinds)
                  (fold-line-negative-region forms)))
     (if plan
@@ -62,7 +62,7 @@
                      (cons (cons '%line-prefix-hit hit) facts) helpers))))
       (fold-scheme-frame-body forms bindings indices helpers))))
 
-(def (fold-scheme-frame-body forms bindings indices helpers)
+(def (fold-scheme-frame-body (forms : :list) (bindings : :list) (indices : :list) (helpers : :list))
   (def (count value)
     (cond ((equal? value '(line-skip-horizontal start)) 1)
           ((not (pair? value)) 0)
@@ -75,15 +75,15 @@
                    (cons (cons '%frame-horizontal horizontal) indices) helpers))))
     (fold-scheme-statements forms bindings indices helpers)))
 
-(def (fold-scheme-statements forms bindings indices helpers)
+(def (fold-scheme-statements (forms : :list) (bindings : :list) (indices : :list) (helpers : :list))
   (def (offset value) (fold-scheme-offset value bindings indices))
   (def (uint value) (fold-scheme-uint value bindings indices))
   (def (predicate value) (fold-scheme-predicate value bindings indices))
   (def (condition value) (fold-scheme-condition value bindings indices))
-  (def (body statements (locals bindings) (cursors indices))
+  (def (body (statements : :list) (locals bindings) (cursors indices))
     (if (null? statements) '((void))
       (fold-scheme-statements statements locals cursors helpers)))
-  (def (finishes count)
+  (def (finishes (count : :fixnum))
     (map (lambda (_) (fold-scheme-event 'finish)) (iota count)))
   (fold-scheme-share-statements
    (map

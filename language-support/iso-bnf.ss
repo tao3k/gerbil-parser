@@ -5,7 +5,7 @@
         (only-in :std/string/misc string-trim)
         (only-in :gerbil-parser/src/utilities/strings
                  ascii-whitespace? string-index-from text-lines))
-(export +iso-bnf-source-schema+
+(export iso-bnf-production iso-bnf-source +iso-bnf-source-schema+
         +iso-bnf-rule-overlay-schema+
         iso-bnf-production?
         iso-bnf-production-name
@@ -33,24 +33,20 @@
         parse-iso-bnf-source
         parse-iso-bnf-source/expected)
 
-;; : String
 (def +iso-bnf-source-schema+ "gerbil-parser.iso-wg3-bnf-source.v1")
 
-;; : String
 (def +iso-bnf-rule-overlay-schema+
   "gerbil-parser.iso-bnf-rule-overlay.v1")
 
-;; : (-> String String BnfAst Nat (List String) IsoBnfProduction)
-(defstruct iso-bnf-production (name expression ast line references)
+(defstruct iso-bnf-production
+  ((name :- :string) (expression :- :string) ast (line :- :fixnum) (references :- :list))
   transparent: #t final: #t)
-;; : (-> String String String String String (List IsoBnfProduction) IsoBnfSource)
 (defstruct iso-bnf-source
-  (schema language version commit digest productions)
+  ((schema :- :string) (language :- :string) (version :- :string)
+   (commit :- :string) (digest :- :string) (productions :- :list))
   transparent: #t final: #t)
 
-;; : (-> Char Boolean)
-;; : (-> String (Maybe (Pair String String)))
-(def (production-header line)
+(def (production-header (line : :string))
   (let* ((text (string-trim line))
          (separator (string-index-from text "::=")))
     (and separator
@@ -64,16 +60,14 @@
                        (substring text (+ separator 3)
                                   (string-length text)))))))))
 
-;; : (-> String String String)
-(def (append-expression current line)
+(def (append-expression (current : :string) (line : :string))
   (let (next (string-trim line))
     (cond
      ((zero? (string-length next)) current)
      ((zero? (string-length current)) next)
      (else (string-append current " " next)))))
 
-;; : (-> String Nat (List String) (List String))
-(def (collect-reference-names source offset found)
+(def (collect-reference-names (source : :string) (offset : :fixnum) (found : :list))
   (let* ((open (string-index-from source "<" offset))
          (close (and open (string-index-from source ">" (+ open 1)))))
     (cond
@@ -86,24 +80,21 @@
            found
            (cons name found))))))))
 
-;; : (-> String (List String))
-(def (reference-names expression)
+(def (reference-names (expression : :string))
   (let* ((annotation (string-index-from expression "!!"))
          (source (if annotation (substring expression 0 annotation) expression)))
     (collect-reference-names source 0 '())))
 
-;; : (forall (a) (-> (U Symbol (Pair Symbol a)) Symbol))
-;; : (-> BnfToken Symbol)
 (def (bnf-token-kind token)
   (if (pair? token) (car token) token))
 
-;; : (-> Char Boolean)
 (def (bnf-delimiter? ch)
-  (or (ascii-whitespace? ch)
-      (memv ch '(#\[ #\] #\{ #\} #\|))))
+  => :boolean
+  (if (or (ascii-whitespace? ch)
+          (memv ch '(#\[ #\] #\{ #\} #\|)))
+    #t #f))
 
-;; : (-> String (List BnfToken))
-(def (tokenize-bnf-expression expression)
+(def (tokenize-bnf-expression (expression : :string))
   (let (length (string-length expression))
     (let loop ((offset 0) (tokens '()))
       (cond
@@ -142,21 +133,18 @@
                         tokens))
             (end (+ next 1)))))))))
 
-;; : (-> (List BnfAst) BnfAst)
-(def (finish-sequence reversed)
+(def (finish-sequence (reversed : :list))
   (let (items (reverse reversed))
     (cond
      ((null? items) '(empty))
      ((null? (cdr items)) (car items))
      (else (cons 'sequence items)))))
 
-;; : (-> (List BnfAst) BnfAst)
-(def (finish-choice reversed)
+(def (finish-choice (reversed : :list))
   (let (items (reverse reversed))
     (if (null? (cdr items)) (car items) (cons 'choice items))))
 
-;; : (-> (List BnfToken) (Values BnfAst (List BnfToken)))
-(def (parse-bnf-atom tokens)
+(def (parse-bnf-atom (tokens : :list))
   (unless (pair? tokens)
     (error "ISO BNF expression expected an atom"))
   (let (token (car tokens))
@@ -177,8 +165,7 @@
          (values (list 'group expression) (cdr rest))))
       (else (error "unexpected ISO BNF expression token" token)))))
 
-;; : (-> (List BnfToken) (Maybe Symbol) (List BnfAst) (Values BnfAst (List BnfToken)))
-(def (parse-bnf-sequence-from rest stop items)
+(def (parse-bnf-sequence-from (rest : :list) stop (items : :list))
   (if (or (null? rest)
           (eq? (car rest) 'bar)
           (and stop (eq? (car rest) stop)))
@@ -189,23 +176,19 @@
          (cdr next) stop (cons (list 'repeat1 atom) items))
         (parse-bnf-sequence-from next stop (cons atom items))))))
 
-;; : (-> (List BnfToken) (Maybe Symbol) (Values BnfAst (List BnfToken)))
-(def (parse-bnf-sequence tokens stop)
+(def (parse-bnf-sequence (tokens : :list) stop)
   (parse-bnf-sequence-from tokens stop '()))
 
-;; : (-> (List BnfToken) (Maybe Symbol) (List BnfAst) (Values BnfAst (List BnfToken)))
-(def (parse-bnf-choice-from tokens stop alternatives)
+(def (parse-bnf-choice-from (tokens : :list) stop (alternatives : :list))
   (let-values (((sequence next) (parse-bnf-sequence tokens stop)))
     (if (and (pair? next) (eq? (car next) 'bar))
       (parse-bnf-choice-from (cdr next) stop (cons sequence alternatives))
       (values (finish-choice (cons sequence alternatives)) next))))
 
-;; : (-> (List BnfToken) (Maybe Symbol) (Values BnfAst (List BnfToken)))
-(def (parse-bnf-choice tokens stop)
+(def (parse-bnf-choice (tokens : :list) stop)
   (parse-bnf-choice-from tokens stop '()))
 
-;; : (-> String BnfAst)
-(def (parse-bnf-expression expression)
+(def (parse-bnf-expression (expression : :string))
   (let (annotation (string-index-from expression "!!"))
     (if annotation
       (let ((terminal (string-trim (substring expression 0 annotation)))
@@ -222,28 +205,27 @@
           (error "unexpected trailing ISO BNF expression tokens" rest))
         ast))))
 
-;; : (-> String String Nat IsoBnfProduction)
-(def (make-production-row name expression start-line)
+(def (make-production-row (name : :string) (expression : :string) (start-line : :fixnum))
+  => iso-bnf-production
   (make-iso-bnf-production
    name expression (parse-bnf-expression expression)
    start-line (reference-names expression)))
 
-;; : (-> (Maybe String) String (Maybe Nat) (List IsoBnfProduction) (List IsoBnfProduction))
-(def (adjoin-production name expression start-line productions)
+(def (adjoin-production name (expression : :string) start-line (productions : :list))
   (if name
     (cons (make-production-row name expression start-line) productions)
     productions))
 
-;; : (-> (Maybe String) String Boolean)
-(def (production-continuation? name line)
+(def (production-continuation? name (line : :string))
+  => :boolean
   (let (text (string-trim line))
-    (and name
-         (or (zero? (string-length text))
-             (not (char=? (string-ref text 0) #\#))))))
+    (if (and name
+             (or (zero? (string-length text))
+                 (not (char=? (string-ref text 0) #\#))))
+      #t #f)))
 
-;; : (-> (List String) Nat (Maybe String) (Maybe Nat) String (List IsoBnfProduction) (List IsoBnfProduction))
 (def (parse-production-lines
-      lines line-number name start-line expression productions)
+      (lines : :list) (line-number : :fixnum) name start-line (expression : :string) (productions : :list))
   (cond
    ((null? lines)
     (reverse (adjoin-production name expression start-line productions)))
@@ -264,12 +246,11 @@
            expression)
          productions)))))))
 
-;; : (-> String (List IsoBnfProduction))
-(def (parse-production-rows source)
+(def (parse-production-rows (source : :string))
   (parse-production-lines (text-lines source) 1 #f #f "" '()))
 
-;; : (-> (List IsoBnfProduction) (List IsoBnfProduction))
-(def (validate-productions productions)
+(def (validate-productions (productions : :list))
+  => :list
   (let (names (map iso-bnf-production-name productions))
     (for-each
      (lambda (production)
@@ -285,20 +266,22 @@
      productions)
     productions))
 
-;; : (-> String String String String IsoBnfSource)
 (def (parse-iso-bnf-source language version commit source)
+  => iso-bnf-source
   (unless (and (string? language) (string? version) (string? commit)
                (string? source))
     (error "ISO BNF source identity and content must be strings"))
-  (let (productions (validate-productions (parse-production-rows source)))
-    (when (null? productions)
-      (error "ISO BNF source contains no productions"))
-    (make-iso-bnf-source
-     +iso-bnf-source-schema+ language version commit
-     (sha256-text source) productions)))
+  (using ((language :- :string) (version :- :string)
+          (commit :- :string) (source :- :string))
+    (let (productions (validate-productions (parse-production-rows source)))
+      (when (null? productions)
+        (error "ISO BNF source contains no productions"))
+      (make-iso-bnf-source
+       +iso-bnf-source-schema+ language version commit
+       (sha256-text source) productions))))
 
-;; : (-> String String String String String IsoBnfSource)
-(def (parse-iso-bnf-source/expected language version commit expected-digest source)
+(def (parse-iso-bnf-source/expected language version commit (expected-digest : :string) source)
+  => iso-bnf-source
   (let (catalog (parse-iso-bnf-source language version commit source))
     (unless (string=? (iso-bnf-source-digest catalog) expected-digest)
       (error "ISO BNF source digest mismatch"
@@ -307,7 +290,7 @@
 
 ;;; Source declarations freeze the admitted catalog at expansion time. Runtime
 ;;; materialization reconstructs its records without scanning the BNF again.
-(def (iso-bnf-source->datum source)
+(def (iso-bnf-source->datum (source : iso-bnf-source))
   (list (iso-bnf-source-schema source)
         (iso-bnf-source-language source) (iso-bnf-source-version source)
         (iso-bnf-source-commit source) (iso-bnf-source-digest source)
@@ -319,6 +302,7 @@
              (iso-bnf-source-productions source))))
 
 (def (iso-bnf-source-from-datum value)
+  => iso-bnf-source
   (unless (and (list? value) (= (length value) 6)
                (andmap string? (take value 5))
                (string=? (car value) +iso-bnf-source-schema+)
@@ -336,27 +320,25 @@
    (car value) (cadr value) (caddr value) (cadddr value) (list-ref value 4)
    (map (lambda (row) (apply make-iso-bnf-production row)) (list-ref value 5))))
 
-;; : (-> IsoBnfSource String (Maybe IsoBnfProduction))
-(def (iso-bnf-source-production source name)
+(def (iso-bnf-source-production (source : iso-bnf-source) (name : :string))
   (find (lambda (production)
           (string=? (iso-bnf-production-name production) name))
         (iso-bnf-source-productions source)))
 
 ;;; BNF production names are already the grammar's native namespace.  Scheme
 ;;; symbols can preserve their spelling exactly, including embedded spaces.
-;; : (-> String Symbol)
-(def (iso-bnf-name-symbol name)
+(def (iso-bnf-name-symbol (name : :string))
   (string->symbol name))
 
-;; : (-> String Symbol)
-(def (iso-bnf-node-kind name)
+(def (iso-bnf-node-kind (name : :string))
   (string->symbol name))
 
-;; : (-> String Boolean)
-(def (iso-bnf-string-member? value values)
-  (and (pair? values)
-       (or (string=? value (car values))
-           (iso-bnf-string-member? value (cdr values)))))
+(def (iso-bnf-string-member? (value : :string) (items : :list))
+  => :boolean
+  (if (and (pair? items)
+           (or (string=? value (car items))
+               (iso-bnf-string-member? value (cdr items))))
+    #t #f))
 
 ;;; These source productions describe lexical classes rather than parser
 ;;; nonterminals.  They lower to the shared scanner token contract so Unicode
@@ -385,8 +367,7 @@
 ;; which admits A B twice. Preserve the source AST verbatim, but compile that
 ;; set union as A [B] | B so LR construction does not manufacture duplicate
 ;; successful paths. This is language-preserving algebra, not an overlay.
-;; : (-> (List GrammarExpr) (List GrammarExpr))
-(def (iso-bnf-choice-normalize-overlap alternatives)
+(def (iso-bnf-choice-normalize-overlap (alternatives : :list))
   (if (and (= (length alternatives) 2)
            (eq? (caar alternatives) 'sequence)
            (eq? (caadr alternatives) 'sequence))
@@ -412,8 +393,7 @@
        (else alternatives)))
     alternatives))
 
-;; : (-> String (Maybe GrammarExpr))
-(def (iso-bnf-lexical-override name)
+(def (iso-bnf-lexical-override (name : :string))
   (cond
    ((iso-bnf-string-member? name +iso-bnf-identifier-productions+)
     '(token identifier))
@@ -427,8 +407,7 @@
     '(token number))
    (else #f)))
 
-;; : (-> BnfAst GrammarExpr)
-(def (iso-bnf-ast->grammar-expression ast)
+(def (iso-bnf-ast->grammar-expression (ast : :pair))
   (case (car ast)
     ((reference)
      (list 'reference (iso-bnf-name-symbol (cadr ast))))
@@ -447,8 +426,7 @@
     ((empty) '(empty))
     (else (error "unsupported ISO BNF AST node" ast))))
 
-;; : (-> IsoBnfSource [GrammarRule])
-(def (iso-bnf-source-grammar-rules source)
+(def (iso-bnf-source-grammar-rules (source : iso-bnf-source))
   (map
    (lambda (production)
      (let ((name (iso-bnf-production-name production)))
@@ -461,20 +439,17 @@
                    (iso-bnf-production-ast production)))))))
    (iso-bnf-source-productions source)))
 
-;; : (-> Datum String)
 (def (iso-bnf-canonical value)
   (call-with-output-string (lambda (port) (write value port))))
 
-;; : (-> List Symbol (Maybe List))
-(def (iso-bnf-rule-row rules name)
+(def (iso-bnf-rule-row (rules : :list) (name : :symbol))
   (find (lambda (row) (eq? (car row) name)) rules))
 
 ;;; A compatibility overlay is separate from the immutable source catalog.
 ;;; Every row binds structured overlay metadata and the exact source-derived
 ;;; expression it expects, so a source update cannot silently inherit a stale
 ;;; replacement.  Row shape: (rule-name metadata expected replacement).
-;; : (-> [GrammarRule] [IsoBnfRuleOverride] [GrammarRule])
-(def (iso-bnf-apply-rule-overrides rules overrides)
+(def (iso-bnf-apply-rule-overrides (rules : :list) (overrides : :list))
   (let loop ((rest overrides) (seen '()) (current rules))
     (if (null? rest)
       current
@@ -518,8 +493,7 @@
                     candidate))
                 current)))))))
 
-;; : (-> IsoBnfSource [IsoBnfRuleOverride] [GrammarRule])
-(def (iso-bnf-source-grammar-rules/overrides source overrides)
+(def (iso-bnf-source-grammar-rules/overrides (source : iso-bnf-source) (overrides : :list))
   (iso-bnf-apply-rule-overrides
    (iso-bnf-source-grammar-rules source) overrides))
 
@@ -528,8 +502,7 @@
 ;;; The source catalog digest remains the authority, while Bound IR records
 ;;; the exact source and replacement expression digests. Row shape:
 ;;;   (rule-name metadata direction rank)
-;; : (-> [GrammarRule] [IsoBnfRulePrecedence] [GrammarRule])
-(def (iso-bnf-apply-rule-precedences rules precedences)
+(def (iso-bnf-apply-rule-precedences (rules : :list) (precedences : :list))
   (let loop ((rest precedences) (seen '()) (current rules))
     (if (null? rest)
       current
@@ -574,15 +547,13 @@
                     candidate))
                 current)))))))
 
-;; : (-> IsoBnfSource [SyntaxKind])
-(def (iso-bnf-source-syntax-kinds source)
+(def (iso-bnf-source-syntax-kinds (source : iso-bnf-source))
   (map (lambda (production)
          (list (iso-bnf-node-kind (iso-bnf-production-name production))
                'node '()))
        (iso-bnf-source-productions source)))
 
-;; : (-> GrammarExpr [String])
-(def (iso-bnf-grammar-literals expression)
+(def (iso-bnf-grammar-literals (expression : :pair))
   (case (car expression)
     ((literal) (list (cadr expression)))
     ((sequence choice)
@@ -595,8 +566,7 @@
      (iso-bnf-grammar-literals (cadddr expression)))
     (else '())))
 
-;; : (-> [String] [String] [String])
-(def (iso-bnf-unique-strings rest found)
+(def (iso-bnf-unique-strings (rest : :list) (found : :list))
   (if (null? rest)
     (reverse found)
     (iso-bnf-unique-strings
@@ -605,8 +575,7 @@
        found
        (cons (car rest) found)))))
 
-;; : (-> IsoBnfSource [[GrammarRule]] [String])
-(def (iso-bnf-source-literals source (rules #f))
+(def (iso-bnf-source-literals (source : iso-bnf-source) (rules #f))
   (iso-bnf-unique-strings
    (apply append
           (map (lambda (row) (iso-bnf-grammar-literals (cadr row)))
@@ -615,8 +584,7 @@
 
 ;;; Source line ownership is serializable Bound Grammar IR evidence.  The
 ;;; source catalog remains the authority; no runtime Syntax object is retained.
-;; : (-> IsoBnfSource String DeclarationSourceMap)
-(def (iso-bnf-source-declaration-sources source path)
+(def (iso-bnf-source-declaration-sources (source : iso-bnf-source) (path : :string))
   (list
    (cons
     'rule
@@ -632,8 +600,7 @@
                   (cons 'generated? #t))))
          (iso-bnf-source-productions source)))))
 
-;; : (-> Alist Symbol Alist Alist)
-(def (iso-bnf-annotate-rule-source source-map name annotation)
+(def (iso-bnf-annotate-rule-source (source-map : :list) (name : :symbol) (annotation : :list))
   (map
    (lambda (section)
      (if (eq? (car section) 'rule)
@@ -649,8 +616,7 @@
 
 ;;; Bound IR keeps the upstream path/line while making every applied overlay
 ;;; and both sides of its fail-closed comparison directly inspectable.
-;; : (-> IsoBnfSource String [IsoBnfRuleOverride] DeclarationSourceMap)
-(def (iso-bnf-source-declaration-sources/overrides source path overrides)
+(def (iso-bnf-source-declaration-sources/overrides (source : iso-bnf-source) (path : :string) (overrides : :list))
   ;; Validate the complete set before publishing any annotated source map.
   (iso-bnf-source-grammar-rules/overrides source overrides)
   (foldl
@@ -666,10 +632,8 @@
    (iso-bnf-source-declaration-sources source path)
    overrides))
 
-;; : (-> DeclarationSourceMap [GrammarRule] [IsoBnfRulePrecedence]
-;;        DeclarationSourceMap)
-(def (iso-bnf-source-declaration-sources/precedences source-map rules
-                                                     precedences)
+(def (iso-bnf-source-declaration-sources/precedences (source-map : :list) (rules : :list)
+                                                     (precedences : :list))
   (foldl
    (lambda (precedence current-map)
      (let* ((name (car precedence))

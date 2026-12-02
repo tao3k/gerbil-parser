@@ -17,7 +17,7 @@
         generate-rust-runtime-module
         language-rust-runtime-module-source rust-runtime-module-source)
 
-(def (alist-ref rows key (default #f))
+(def (alist-ref (rows : :list) (key : :symbol) (default #f))
   (let (entry (assq key rows))
     (if entry (cdr entry) default)))
 
@@ -27,14 +27,14 @@
 (def (symbol-text value)
   (if (symbol? value) (symbol->string value) value))
 
-(def (kind-index kinds name)
+(def (kind-index (kinds : :list) (name : :symbol))
   (let loop ((rest kinds) (offset 0))
     (cond
      ((null? rest) (error "unknown Rust syntax kind" name))
      ((eq? (caar rest) name) offset)
      (else (loop (cdr rest) (+ offset 1))))))
 
-(def (emit-terminal port terminal)
+(def (emit-terminal (port : :port) (terminal : :pair))
   (case (cadr terminal)
     ((eof) (display "Terminal::Eof" port))
     ((literal)
@@ -47,7 +47,7 @@
      (display ")" port))
     (else (error "unsupported Rust terminal" terminal))))
 
-(def (emit-parser-action port action)
+(def (emit-parser-action (port : :port) (action : :pair))
   (case (car action)
     ((shift)
      (display "ParserAction::Shift(" port)
@@ -69,7 +69,7 @@
      (display "])" port))
     (else (error "unsupported Rust parser action" action))))
 
-(def (emit-action-rows port rows)
+(def (emit-action-rows (port : :port) (rows : :vector))
   (let loop ((state 0))
     (when (< state (vector-length rows))
       (display "static ACTION_" port)
@@ -94,7 +94,7 @@
       (loop (+ state 1))))
   (display "];\n\n" port))
 
-(def (emit-goto-rows port rows)
+(def (emit-goto-rows (port : :port) (rows : :vector))
   (let loop ((state 0))
     (when (< state (vector-length rows))
       (display "static GOTO_" port)
@@ -124,7 +124,7 @@
     (cadr operand)
     operand))
 
-(def (emit-symbol port symbol)
+(def (emit-symbol (port : :port) (symbol : :pair))
   (case (car symbol)
     ((terminal)
      (display "Symbol::Terminal(" port)
@@ -136,7 +136,7 @@
      (display ")" port))
     (else (error "unsupported Rust production symbol" symbol))))
 
-(def (emit-operand-action port action kinds)
+(def (emit-operand-action (port : :port) (action : :pair) (kinds : :list))
   (case (car action)
     ((field)
      (display "OperandAction::Field(" port)
@@ -148,7 +148,7 @@
      (display ")" port))
     (else (error "unsupported Rust operand action" action))))
 
-(def (emit-operand port operand kinds)
+(def (emit-operand (port : :port) operand (kinds : :list))
   (display "Operand { symbol: " port)
   (emit-symbol port (base-operand operand))
   (display ", actions: &[" port)
@@ -159,7 +159,7 @@
       (loop (cdr rest))))
   (display "] }" port))
 
-(def (emit-production port production kinds)
+(def (emit-production (port : :port) (production : :list) (kinds : :list))
   (display "    Production { lhs: " port)
   (display (rust-string (symbol-text (cadr production))) port)
   (display ", rhs: &[" port)
@@ -182,7 +182,7 @@
              port))
   (display " },\n" port))
 
-(def (emit-rust-string-slice port values)
+(def (emit-rust-string-slice (port : :port) (values : :list))
   (display "&[" port)
   (let loop ((rest values))
     (unless (null? rest)
@@ -191,7 +191,7 @@
       (loop (cdr rest))))
   (display "]" port))
 
-(def (emit-text-class port expression)
+(def (emit-text-class (port : :port) (expression : :pair))
   (case (car expression)
     ((alphabetic) (display "gerbil_parser_runtime::TextClass::Alphabetic" port))
     ((numeric) (display "gerbil_parser_runtime::TextClass::Numeric" port))
@@ -206,7 +206,7 @@
   (unless (text-profile? expression) (error "invalid or nullable Rust text profile" expression))
   (let (port (open-output-string))
     (emit-text-profile port expression) (get-output-string port)))
-(def (emit-text-profile port expression)
+(def (emit-text-profile (port : :port) (expression : :pair))
   (case (car expression)
     ((literal) (display "gerbil_parser_runtime::TextProfile::Literal(" port)
                (display (rust-string (cadr expression)) port) (display ")" port))
@@ -238,7 +238,7 @@
                  (display "None" port)) (display " }" port))
     ((not-next) (display "gerbil_parser_runtime::TextProfile::NotNext(" port) (emit-text-class port (cadr expression)) (display ")" port))))
 
-(def (emit-lexical-expression port expression)
+(def (emit-lexical-expression (port : :port) (expression : :pair))
   (case (car expression)
     ((text-profile) (display "LexicalExpr::TextProfile(&" port)
                     (emit-text-profile port (cadr expression)) (display ")" port))
@@ -336,12 +336,12 @@
      (error "lexical expression is not yet supported by Rust v1"
             expression))))
 
-(def (lexical-precedence expression)
+(def (lexical-precedence (expression : :pair))
   (if (eq? (car expression) 'precedence) (cadr expression) 0))
 
 ;;; Canonical Scheme legality and target representability are separate gates.
 ;;; Check immutable model capacities before allocating the emitted source.
-(def (validate-rust-lr-capability kinds productions actions)
+(def (validate-rust-lr-capability (kinds : :list) (productions : :list) (actions : :vector))
   (when (> (length kinds) 65536)
     (error "Rust LR kind catalog exceeds u16 capacity"))
   (when (or (> (length productions) 4294967296)
@@ -357,7 +357,7 @@
          (error "Rust LR dynamic precedence exceeds i32 capacity" production))))
    productions))
 
-(def (rust-runtime-module-source language version contract grammar-digest ir)
+(def (rust-runtime-module-source language version contract (grammar-digest : :string) ir)
   (unless (equal? (alist-ref ir 'schema) "gerbil-parser.parser-ir.v1")
     (error "Rust generation requires Parser IR v1" ir))
   (let* ((kinds (alist-ref ir 'syntax-kinds))
@@ -427,15 +427,16 @@
        (display (kind-index kinds (alist-ref ir 'root-kind)) port)
        (display ",\n    kinds: KINDS,\n    terminals: TERMINALS,\n    lexical_rules: LEXICAL_RULES,\n    actions: ACTIONS,\n    gotos: GOTOS,\n    productions: PRODUCTIONS,\n};\n" port)))))
 
-(def (write-rust-runtime-module! output-path source)
+(def (write-rust-runtime-module! (output-path : :string) (source : :string)) => :string
   (create-directory* (path-directory output-path))
   (call-with-output-file output-path (lambda (port) (display source port)))
   output-path)
 
 ;;; Raw IR describes recognition only. Complete descriptor products must use
 ;;; the admission boundary below, including contextual scanner products.
-(def (generate-rust-runtime-module output-path language version contract
-                                 grammar-digest ir)
+(def (generate-rust-runtime-module (output-path : :string) language version contract
+                                 (grammar-digest : :string) ir)
+  => :string
   (write-rust-runtime-module!
    output-path (rust-runtime-module-source language version contract grammar-digest ir)))
 
@@ -451,7 +452,7 @@
    (parser-machine-grammar-digest (language-grammar-machine descriptor))
    (language-grammar-ir descriptor)))
 
-(def (generate-language-rust-runtime-module output-path descriptor)
+(def (generate-language-rust-runtime-module (output-path : :string) descriptor) => :string
   (write-rust-runtime-module! output-path (language-rust-runtime-module-source descriptor)))
 
 ;;; Source results use the same admitted constructors as the Scheme executor.
@@ -461,8 +462,8 @@
          (recipe (result-plan-recipe plan)) (nodes (car recipe)) (tokens (cadr recipe)))
     (when (> (+ (length nodes) (length tokens)) 65536)
       (error "result catalog exceeds the Rust kind index capacity"))
-    (def (node-index kind) (kind-index nodes kind))
-    (def (token-index kind) (+ (length nodes) (kind-index (map list tokens) kind)))
+    (def (node-index (kind : :symbol)) (kind-index nodes kind))
+    (def (token-index (kind : :symbol)) (+ (length nodes) (kind-index (map list tokens) kind)))
     (call-with-output-string (lambda (port)
       (display "// @generated from the admitted Scheme ResultProfile IR.\n" port)
       (display "use gerbil_parser_runtime::{CaptureKind, CaptureSpec, KindSpec, KindCategory, ProjectionOpcode, ProjectionInstruction, ResultProjection, ResultNodeSpec, ResultProfileSpec};\n" port)

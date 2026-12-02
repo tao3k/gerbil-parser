@@ -9,46 +9,52 @@
 (export validate-lr-tables layout-productions?)
 
 ;;; Derive capability from admitted declarations, never from an author flag.
-(def (layout-productions? productions)
-  (any (lambda (production)
-         (or (layout-end-action? (production-action production))
-             (any (lambda (operand)
-                    (match (base-symbol operand)
-                      (['terminal (or 'layout-start 'layout-next) _] #t)
-                      (_ #f)))
-                  (production-rhs production))))
-       productions))
+(def (layout-productions? productions) => :boolean
+  (if (any (lambda (production)
+             (or (layout-end-action? (production-action production))
+                 (any (lambda (operand)
+                        (match (base-symbol operand)
+                          (['terminal (or 'layout-start 'layout-next) _] #t)
+                          (_ #f)))
+                      (production-rhs production))))
+           productions)
+    #t #f))
 
-(def (bounded-index? value count)
-  (and (fixnum? value) (fx>= value 0) (fx< value count)))
+(def (bounded-index? value (count : :fixnum)) => :boolean
+  (if (and (fixnum? value) (fx>= value 0) (fx< value count)) #t #f))
 
-(def (terminal? value)
-  (and (lr-terminal? value)
-       (or (equal? value +lr-eof+) (canonical-base-symbol? value))))
+(def (terminal? value) => :boolean
+  (if (and (lr-terminal? value)
+           (or (equal? value +lr-eof+) (canonical-base-symbol? value)))
+    #t #f))
 
-(def (make-action-validator states productions layout?)
-  (def (reduce? value)
-    (match value
-      (['reduce id] (bounded-index? id productions))
-      (_ #f)))
-  (def (shift? value)
-    (match value
-      (['shift target precedence]
-       (and (bounded-index? target states) (lr-precedence? precedence integer?)))
-      (_ #f)))
-  (def (atomic? value terminal)
-    (or (shift? value) (reduce? value)
-        (match value
-          (['accept] (equal? terminal +lr-eof+))
-          (['reject-nonassoc key (? integer?)] (equal? key terminal))
-          (_ #f))))
-  (def (fork? value branch?)
+(def (make-action-validator (states : :fixnum) (productions : :fixnum) layout?) => :procedure
+  (def (reduce? value) => :boolean
+    (if (match value
+          (['reduce id] (bounded-index? id productions))
+          (_ #f))
+      #t #f))
+  (def (shift? value) => :boolean
+    (if (match value
+          (['shift target precedence]
+           (and (bounded-index? target states) (lr-precedence? precedence integer?)))
+          (_ #f))
+      #t #f))
+  (def (atomic? value terminal) => :boolean
+    (if (or (shift? value) (reduce? value)
+            (match value
+              (['accept] (equal? terminal +lr-eof+))
+              (['reject-nonassoc key (? integer?)] (equal? key terminal))
+              (_ #f)))
+      #t #f))
+  (def (fork? value (branch? : :procedure)) => :boolean
     ;; The producer flattens forks. Admit two or more atomic alternatives;
     ;; recursive wrappers are neither a table format nor a request protocol.
-    (match value
-      (['fork first second rest ...]
-       (and (branch? first) (branch? second) (every branch? rest)))
-      (_ #f)))
+    (if (match value
+          (['fork first second rest ...]
+           (and (branch? first) (branch? second) (every branch? rest)))
+          (_ #f))
+      #t #f))
   (lambda (action terminal)
     (or (atomic? action terminal)
         (fork? action (lambda (branch) (atomic? branch terminal)))
@@ -57,7 +63,7 @@
            (and layout? (shift? primary) (or (reduce? fallback) (fork? fallback reduce?))))
           (_ #f)))))
 
-(def (validate-rows rows key? value? kind)
+(def (validate-rows (rows : :vector) (key? : :procedure) (value? : :procedure) (kind : :symbol)) => :vector
   (for (state (in-range (vector-length rows)))
     (let ((row (vector-ref rows state)) (seen (make-table test: equal?)))
       (unless (list? row) (error "invalid LR table row" kind state row))
@@ -74,7 +80,7 @@
 ;;; Table keys name the vocabulary occurring anywhere in admitted production IR.
 ;;; RHS-only nonterminals include declared empty languages without lhs rows. Operand
 ;;; annotations are semantic metadata; membership uses the canonical base.
-(def (production-vocabulary productions)
+(def (production-vocabulary (productions : :list))
   (def nonterminals (make-table test: eq?))
   (for-each
    (lambda (production)
@@ -89,7 +95,7 @@
   (let-values (((_ terminals) (production-terminal-catalog productions)))
     (values terminals nonterminals)))
 
-(def (for-each-shift-target visit action)
+(def (for-each-shift-target (visit : :procedure) action)
   (match action
     (['shift target _] (visit target))
     (['fork branches ...]
@@ -99,21 +105,22 @@
      (for-each-shift-target visit fallback))
     (_ (void))))
 
-(def (accepting-action? action)
-  (match action
-    (['accept] #t)
-    (['fork branches ...] (any accepting-action? branches))
-    (_ #f)))
+(def (accepting-action? action) => :boolean
+  (if (match action
+        (['accept] #t)
+        (['fork branches ...] (any accepting-action? branches))
+        (_ #f))
+    #t #f))
 
 ;;; Conflict resolution can disconnect states of the original LR automaton.
 ;;; Retain their IDs, but require a reachable accepting state. This graph check
 ;;; is necessary, not proof that reductions have a viable parse stack.
-(def (validate-accept-reachability actions gotos)
+(def (validate-accept-reachability (actions : :vector) (gotos : :vector))
   (def states (vector-length actions))
   (def seen (make-vector states #f))
   (def pending (stdq-make-Queue))
   (def accepted? #f)
-  (def (enqueue! state)
+  (def (enqueue! (state : :fixnum))
     (unless (vector-ref seen state)
       (vector-set! seen state #t)
       (stdq-enqueue! pending state)))
@@ -129,7 +136,7 @@
       (loop)))
   (unless accepted? (error "invalid LR table no reachable acceptance")))
 
-(def (validate-lr-tables productions actions gotos)
+(def (validate-lr-tables (productions : :list) actions gotos)
   ;; Production semantics are admitted by each publishing owner first.
   (def production-count (length productions))
   (def layout? (layout-productions? productions))

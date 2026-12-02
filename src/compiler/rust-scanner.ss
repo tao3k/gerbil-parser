@@ -17,7 +17,7 @@
         (only-in ../runtime/parser-ir-data parser-ir-ref)
         (only-in ../runtime/parser prepare-contextual-parser))
 (export command-source-rust-module-source generate-command-source-rust-module command-profile-rust-source part-profile-rust-source region-plan-rust-source rust-scanner-module-source generate-rust-scanner-module generate-contextual-language-rust-runtime-module)
-(def (rust-text port value)
+(def (rust-text (port : :port) (value : :string))
   (display "\"" port)
   (for-each
    (lambda (ch)
@@ -33,16 +33,16 @@
             (begin (display "\\u{" port) (display (number->string code 16) port) (display "}" port))
             (write-char ch port)))))) (string->list value))
   (display "\"" port))
-(def (rust-name port name) (rust-text port (symbol->string name)))
-(def (rust-strings port values)
+(def (rust-name (port : :port) (name : :symbol)) (rust-text port (symbol->string name)))
+(def (rust-strings (port : :port) (values : :list))
   (display "&[" port)
   (for-each (lambda (value) (rust-text port value) (display "," port)) values)
   (display "]" port))
-(def (rust-symbols port values) (rust-strings port (map symbol->string values)))
-(def (rust-char port ch)
+(def (rust-symbols (port : :port) (values : :list)) (rust-strings port (map symbol->string values)))
+(def (rust-char (port : :port) (ch : :char))
   (display "'\\u{" port) (display (number->string (char->integer ch) 16) port)
   (display "}'" port))
-(def (emit-region-fields port stops quotes pairs initial-stop)
+(def (emit-region-fields (port : :port) (stops : :list) (quotes : :list) (pairs : :list) initial-stop)
   (display "stops: " port) (rust-strings port stops)
   (display ", quotes: &[" port)
   (for-each
@@ -69,7 +69,7 @@
       (display "gerbil_parser_runtime::scanner::RegionScope { prefix: " port) (rust-text port (car scope))
       (display ", pairs: " port) (rust-strings port (cdr scope)) (display " }," port)) scopes)
     (display "];\n" port) (get-output-string port)))
-(def (emit-matcher port matcher)
+(def (emit-matcher (port : :port) matcher)
   (display "ScannerMatcher::" port)
   (match matcher
     (['literal text] (display "Literal(" port) (rust-text port text) (display ")" port))
@@ -109,7 +109,7 @@
                 ((body-line) "BodyLine")
                 (else (error "unsupported Rust scanner opcode" opcode))) port))
     (else (error "unsupported Rust scanner matcher" matcher))))
-(def (emit-action port action)
+(def (emit-action (port : :port) action)
   (display "ScannerAction::" port)
   (match action
     ('keep (display "Keep" port))
@@ -173,7 +173,7 @@
         (display ", terminal: " port) (rust-name port (car (list-ref row 3)))
         (display " },\n" port)) (filter (lambda (row) (list-ref row 3)) (contextual-scanner-ir-ref ir 'cells)))
      (display "]\n};\n" port))))
-(def (generate-rust-scanner-module path ir)
+(def (generate-rust-scanner-module (path : :string) ir) => :string
   (let (source (rust-scanner-module-source ir))
     (create-directory* (path-directory path))
     (call-with-output-file path (lambda (port) (display source port)))
@@ -181,7 +181,8 @@
 
 ;;; One downstream descriptor and its compiled contextual declaration produce
 ;;; the complete Rust language/parser/scanner data product.
-(def (generate-contextual-language-rust-runtime-module path descriptor product)
+(def (generate-contextual-language-rust-runtime-module (path : :string) descriptor (product : :list))
+  => :string
   (let (language-source (language-rust-runtime-module-source descriptor))
     (prepare-contextual-parser (language-grammar-machine descriptor) product)
     (let (actions (cdr (assq 'actions (parser-ir-ref (language-grammar-ir descriptor) 'lr-spec))))
@@ -209,7 +210,7 @@
          (_ (admit-part-plan plan result-plan regions))
          (recipe (part-plan-recipe plan)) (bindings (list-ref recipe 3))
          (port (open-output-string)))
-    (def (binding-index role)
+    (def (binding-index (role : :symbol))
       (let loop ((rows bindings) (index 0))
         (cond ((null? rows) (error "unknown part binding" role))
               ((eq? (caar rows) role) index) (else (loop (cdr rows) (+ index 1))))))
@@ -268,7 +269,7 @@
     (display "] };\n" port) (get-output-string port)))
 
 ;;; Command control programs lower from the admitted POO slots, never hand-written Rust.
-(def (emit-command-trigger port trigger)
+(def (emit-command-trigger (port : :port) (trigger : :pair))
  (display "CommandTrigger::" port)
  (case (car trigger)
   ((none) (display "None" port))
@@ -280,7 +281,7 @@
    (display "&[" port) (for-each (lambda (row) (emit-command-trigger port row) (display "," port)) (cdr trigger)) (display "])" port))
   (else (display "Token { kind: " port) (rust-name port (car trigger))
     (display ", literals: " port) (rust-strings port (cdr trigger)) (display " }" port))))
-(def (emit-command-program port program)
+(def (emit-command-program (port : :port) (program : :list))
  (display "&[" port)
  (for-each (lambda (step)
   (display "CommandInstruction::" port)
@@ -352,7 +353,7 @@
    (display "pub mod scanner {\n" port) (display (rust-scanner-module-source scanner) port) (display "}\n" port)
    (display "pub static SOURCE: gerbil_parser_runtime::CommandSourceSpec = gerbil_parser_runtime::CommandSourceSpec { scanner: &scanner::SCANNER, parts: &PART_PROFILE, regions: &regions::REGION, results: &RESULT_PROFILE, commands: &COMMAND_PROFILE };\n" port)
    (get-output-string port))))
-(def (generate-command-source-rust-module strategy path)
+(def (generate-command-source-rust-module strategy (path : :string)) => :string
  (let (source (command-source-rust-module-source strategy))
   (create-directory* (path-directory path))
   (call-with-output-file path (lambda (port) (display source port))) path))

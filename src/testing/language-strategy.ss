@@ -18,7 +18,7 @@
 
 ;;; Indexed reference execution selects no generated reduction or source route.
 ;;; It retains the same ranked scanner, trivia and canonical artifact builder.
-(def (parse-indexed-reference machine source (executor #f))
+(def (parse-indexed-reference machine (source : :string) (executor #f))
   (let ((character-offset 0) (byte-offset 0) (pending-character #f) (tokens-reversed '()))
     (def (next-input mode)
       (if (= character-offset (string-length source)) #f
@@ -44,7 +44,7 @@
 
 ;;; Every seeded row starts a fresh exact LCG stream. Nested repetition consumes
 ;;; draws depth-first, preserving source order and the original case index.
-(def (generate-language-test-sources specification)
+(def (generate-language-test-sources (specification : :pair))
   (def (generated count seed template)
     (let (state seed)
       (def (draw modulus)
@@ -89,14 +89,14 @@
     (error "language strategy requires a declared generated native test profile"))
   (.ref loader 'native-test-profile))
 
-(def (check-language-installed loader route)
+(def (check-language-installed loader (route : :symbol))
   (let (machine (language-grammar-machine (.ref loader 'descriptor)))
     (check (procedure? (case route
                        ((step) (lr-runtime-direct-step (parser-machine-runtime machine)))
                        ((source) (parser-machine-direct-source machine))
                        (else (error "unknown installed test route" route)))) => #t)))
 
-(def (test-route-artifact loader source route)
+(def (test-route-artifact loader (source : :string) (route : :symbol))
   (let (machine (language-grammar-machine (.ref loader 'descriptor)))
     (case route
       ((entry) ((.ref loader '.parse) source))
@@ -110,7 +110,7 @@
            ((source-generic) (recognize machine source #f))
            (else (error "unknown language parser test route" route))))))))
 
-(def (check-strategy-source loader source options)
+(def (check-strategy-source loader (source : :string) (options : :list)) => :boolean
   (let* ((routes (cdr (assq 'routes options)))
          (lexical (assq 'lexical options)) (accepted (assq 'accepted options))
          (artifacts (map (lambda (route) (test-route-artifact loader source route)) routes))
@@ -136,9 +136,9 @@
                            (check (parse-artifact-valid? artifact) => #t)
                            (check (parse-artifact-roundtrip artifact) => source))
                     (check artifact => #f))) artifacts))
-    (and lexical-result #t)))
+    (if lexical-result #t #f)))
 
-(def (check-language-strategies loader specification options)
+(def (check-language-strategies loader (specification : :pair) (options : :list))
   (let* ((sources (generate-language-test-sources specification))
          (coverage (assq 'coverage options)) (fast-count 0) (fallback-count 0))
     (unless (and (pair? sources) (andmap string? sources))
@@ -152,7 +152,7 @@
       (check (> fast-count (cadr coverage)) => #t)
       (check (> fallback-count (caddr coverage)) => #t))))
 
-(def (check-language-fixture-strategies loader status options)
+(def (check-language-fixture-strategies loader (status : :symbol) (options : :list))
   ;; The existing declared service checks all fixture identities and structure.
   ;; Selection below narrows only the native-route parity obligations.
   (let (fixtures (language-loader-fixtures loader status))

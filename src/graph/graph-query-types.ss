@@ -25,6 +25,7 @@
     (Record kind: [(Exactly +graph-query-context-kind+)]
             record-type: [Type] id-type: [Type] kind-type: [Type]
             view: [TypeValuePair] index: [GraphQueryIndex] count: [UInt])))
-(def (graph-query-view? Row Id Kind value)
-  (element? (GraphQueryViewContract Row Id Kind) value))
-(def (graph-query-context? value) (element? GraphQueryContextContract value))
+(def (graph-query-view? Row Id Kind value) => :boolean
+  (if (element? (GraphQueryViewContract Row Id Kind) value) #t #f))
+(def (graph-query-context? value) => :boolean
+  (if (element? GraphQueryContextContract value) #t #f))

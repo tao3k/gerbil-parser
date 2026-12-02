@@ -9,7 +9,7 @@
         (only-in ./lr
                  base-symbol nonterminal-name nonterminal-symbol?
                  production-id production-index-by-lhs production-rhs))
-(export build-lr0-automaton
+(export lr-item-layout build-lr0-automaton
         core-item-after-dot core-item-tail-after-next item-after-dot
         item-complete? item-lookahead item-production-id item<?
         make-core-item make-core-symbol-catalog make-item-layout
@@ -20,9 +20,9 @@
 ;;; Dense dotted positions preserve production/dot ordering without padding
 ;;; every rule to the widest RHS. The inverse catalog stages decoding once;
 ;;; all construction routes share this private representation.
-(defstruct lr-item-layout (terminal-count offsets owners) final: #t)
+(defstruct lr-item-layout ((terminal-count :- :fixnum) (offsets :- :vector) (owners :- :vector)) final: #t)
 
-(def (make-item-layout table terminal-values)
+(def (make-item-layout (table : :vector) (terminal-values : :vector))
   (let* ((count (vector-length table)) (offsets (make-vector (+ count 1))))
     (let index ((id 0) (offset 0))
       (vector-set! offsets id offset)
@@ -40,24 +40,24 @@
         (index (+ id 1)
                (+ offset 1 (length (production-rhs (vector-ref table id)))))))))
 
-(def (item-lookahead item layout) (modulo item (lr-item-layout-terminal-count layout)))
-(def (item-body item layout) (quotient item (lr-item-layout-terminal-count layout)))
-(def (item-production-id item layout)
+(def (item-lookahead (item : :fixnum) (layout : lr-item-layout)) (modulo item (lr-item-layout-terminal-count layout)))
+(def (item-body (item : :fixnum) (layout : lr-item-layout)) (quotient item (lr-item-layout-terminal-count layout)))
+(def (item-production-id (item : :fixnum) (layout : lr-item-layout))
   (core-item-production-id (item-body item layout) layout))
-(def (item-dot item layout) (core-item-dot (item-body item layout) layout))
+(def (item-dot (item : :fixnum) (layout : lr-item-layout)) (core-item-dot (item-body item layout) layout))
 
-(def (item-after-dot item layout table)
+(def (item-after-dot (item : :fixnum) (layout : lr-item-layout) (table : :vector))
   (let* ((production (vector-ref table (item-production-id item layout)))
          (rhs (production-rhs production))
          (dot (item-dot item layout)))
     (and (< dot (length rhs)) (base-symbol (list-ref rhs dot)))))
 
-(def (item-complete? item layout table)
+(def (item-complete? (item : :fixnum) (layout : lr-item-layout) (table : :vector)) => :boolean
   (not (item-after-dot item layout table)))
 
-(def (item<? left right) (< left right))
+(def (item<? (left : :fixnum) (right : :fixnum)) => :boolean (if (< left right) #t #f))
 
-(def (materialize-transitions state-transitions state-count)
+(def (materialize-transitions (state-transitions : :vector) (state-count : :fixnum))
   (foldr (lambda (state found)
            (foldr (lambda (row tail)
                     (cons (list state (car row) (cdr row)) tail))
@@ -66,7 +66,7 @@
          '()
          (iota state-count)))
 
-(def (transition-index transitions)
+(def (transition-index (transitions : :list))
   (let (index (make-table test: equal?))
     (for-each
      (lambda (row)
@@ -74,22 +74,21 @@
      transitions)
     index))
 
-(def (transition-target transitions state symbol)
+(def (transition-target (transitions : :table) (state : :fixnum) symbol)
   (table-ref transitions (list state symbol) #f))
 
-(def (make-core-item production-id dot layout)
+(def (make-core-item (production-id : :fixnum) (dot : :fixnum) (layout : lr-item-layout))
   (+ dot (vector-ref (lr-item-layout-offsets layout) production-id)))
-(def (core-item-count layout) (vector-length (lr-item-layout-owners layout)))
-(def (core-item-production-id item layout)
+(def (core-item-count (layout : lr-item-layout)) (vector-length (lr-item-layout-owners layout)))
+(def (core-item-production-id (item : :fixnum) (layout : lr-item-layout))
   (vector-ref (lr-item-layout-owners layout) item))
-(def (core-item-dot item layout)
+(def (core-item-dot (item : :fixnum) (layout : lr-item-layout))
   (- item (vector-ref (lr-item-layout-offsets layout) (core-item-production-id item layout))))
 
 ;; Pre-index every valid dotted production position once. LR closure,
 ;; propagation, and action construction then resolve after-dot symbols with one
 ;; vector-ref instead of repeated quotient/modulo/length/list-ref traversal.
-;; : (-> Vector lr-item-layout Vector)
-(def (make-core-symbol-catalog table layout)
+(def (make-core-symbol-catalog (table : :vector) (layout : lr-item-layout))
   (let ((catalog (make-vector (core-item-count layout) #f)))
     (let production-loop ((production-id 0))
       (when (< production-id (vector-length table))
@@ -104,14 +103,14 @@
         (production-loop (+ production-id 1))))
     catalog))
 
-(def (core-item-after-dot item layout table)
+(def (core-item-after-dot (item : :fixnum) (layout : lr-item-layout) (table : :vector))
   (let* ((production (vector-ref table
                                  (core-item-production-id item layout)))
          (rhs (production-rhs production))
          (dot (core-item-dot item layout)))
     (and (< dot (length rhs)) (base-symbol (list-ref rhs dot)))))
 
-(def (core-item-tail-after-next item layout table)
+(def (core-item-tail-after-next (item : :fixnum) (layout : lr-item-layout) (table : :vector))
   (let* ((production (vector-ref table
                                  (core-item-production-id item layout)))
          (rhs (production-rhs production)))
@@ -119,7 +118,7 @@
 
 ;; LR(0) prediction is a grammar-only reachability relation. Solve it once
 ;; over dense production-id masks, then apply it directly to every goto kernel.
-(def (make-core-prediction-catalog core-symbols productions-by-lhs layout)
+(def (make-core-prediction-catalog (core-symbols : :vector) (productions-by-lhs : :table) (layout : lr-item-layout))
   (let ((name-index (make-table test: eq?))
         (names '())
         (node-count 0)
@@ -200,7 +199,7 @@
         catalog))))
 
 ;; Symbol IDs are local to one construction, including template scratch.
-(def (make-lr0-symbol-catalog core-symbols)
+(def (make-lr0-symbol-catalog (core-symbols : :vector))
   (let ((index (make-table test: equal?))
         (ids (make-vector (vector-length core-symbols) #f))
         (count 0))
@@ -223,7 +222,7 @@
 ;; items, goto groups ordered by their earliest item, and a sparse group index.
 ;; A row is #(first-item symbol-id advanced-kernel). Templates share across
 ;; states; their group masks never enter mutable scratch by reference mutation.
-(def (make-prediction-template mask layout symbol-ids)
+(def (make-prediction-template (mask : :integer) (layout : lr-item-layout) (symbol-ids : :vector)) => :vector
   (let ((items '()) (order '()) (groups (make-table test: eq?)))
     (compiler-index-set-for-each
      mask
@@ -243,7 +242,7 @@
             (map (lambda (id) (table-ref groups id)) (reverse order))
             groups)))
 
-(def (lr0-closure kernel-mask template)
+(def (lr0-closure (kernel-mask : :integer) (template : :vector))
   (let (seed '())
     (compiler-index-set-for-each
      kernel-mask (lambda (item) (set! seed (cons item seed))))
@@ -259,7 +258,8 @@
         (merge (cdr left) right (cons (car left) found)))
        (else (merge left (cdr right) (cons (car right) found)))))))
 
-(def (lr0-state-kernels kernel-mask template symbol-ids masks first-items)
+(def (lr0-state-kernels (kernel-mask : :integer) (template : :vector) (symbol-ids : :vector)
+                        (masks : :vector) (first-items : :vector))
   (let ((order '()) (groups (vector-ref template 2)))
     ;; Only advanced kernel items contribute new groups or alter template
     ;; groups. The full closure is never hashed or grouped again per state.
@@ -305,9 +305,6 @@
 ;;; Owns LR(0) state interning and transition discovery as one work queue.
 ;;; Each state is published once; vector growth preserves assigned indices.
 ;; build-lr0-automaton
-;; : (forall (p) (-> [p] Vector (Pair Fixnum Fixnum) List))
-;; build-lr0-automaton
-;;   : (-> List Vector Pair List)
 ;;   | doc m%
 ;;       `build-lr0-automaton` interns states and transitions in one queue drain.
 ;;
@@ -318,7 +315,7 @@
 ;;       ;; => stable states, transitions, indexes, and visit count
 ;;       ```
 ;;     %
-(def (build-lr0-automaton productions table layout core-symbols)
+(def (build-lr0-automaton (productions : :list) (table : :vector) (layout : lr-item-layout) (core-symbols : :vector))
   (let* ((productions-by-lhs (production-index-by-lhs productions))
          (prediction-catalog
           (make-core-prediction-catalog core-symbols productions-by-lhs layout))
@@ -334,7 +331,7 @@
     (let-values (((symbols symbol-ids) (make-lr0-symbol-catalog core-symbols)))
      (let ((masks (make-vector (vector-length symbols) 0))
            (first-items (make-vector (vector-length symbols) 0)))
-    (def (template-for kernel)
+    (def (template-for (kernel : :integer))
       (let (mask 0)
         (compiler-index-set-for-each
          kernel
@@ -364,7 +361,7 @@
           (set! states next-states)
           (set! state-transitions next-transitions)
           (set! kernel-plans next-plans))))
-    (def (append-state! kernel)
+    (def (append-state! (kernel : :integer))
       (grow!)
       (let ((index state-count) (template (template-for kernel)))
         (vector-set! states index (lr0-closure kernel template))

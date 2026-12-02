@@ -3,11 +3,12 @@
 (import (only-in ./event-fold-scheme-context fold-scheme-fresh-name))
 (export fold-fuse-single-use-calls)
 
-(def (private? form)
-  (and (pair? form) (eq? (car form) 'def) (pair? (cadr form))
-       (string-prefix? "%event-fold-" (symbol->string (caadr form)))
-       ;; Helper entrypoints retain their frame/ownership boundary.
-       (string-contains (symbol->string (caadr form)) "-expression-")))
+(def (private? form) => :boolean
+  (if (and (pair? form) (eq? (car form) 'def) (pair? (cadr form))
+           (string-prefix? "%event-fold-" (symbol->string (caadr form)))
+           ;; Helper entrypoints retain their frame/ownership boundary.
+           (string-contains (symbol->string (caadr form)) "-expression-"))
+    #t #f))
 
 (def (size code)
   (if (or (not (pair? code)) (eq? (car code) 'quote)) 1
@@ -15,7 +16,7 @@
 
 ;; Alpha-convert binders before moving a body into its caller. Initializers
 ;; retain let/let* scope, named-loop recursion stays local, quotes stay opaque.
-(def (fresh-body code env)
+(def (fresh-body code (env : :list))
   (def (atom value)
     (let (entry (and (symbol? value) (assq value env)))
       (if entry (cdr entry) value)))
@@ -46,7 +47,7 @@
       `(lambda ,names ,@(map (cut fresh-body <> body-env) (cddr code)))))
    (else (cons (fresh-body (car code) env) (fresh-body (cdr code) env)))))
 
-(def (fold-fuse-single-use-calls forms (budget 256))
+(def (fold-fuse-single-use-calls (forms : :list) (budget 256))
   (let ((directory (make-hash-table-eq)) (uses (make-hash-table-eq)))
     (for-each (lambda (form)
                 (when (private? form) (hash-put! directory (caadr form) form))) forms)

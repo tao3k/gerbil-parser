@@ -18,10 +18,10 @@
 
 (def (empty-prototype) (.o))
 
-(def (graph-classify identity predicate candidate context)
+(def (graph-classify (identity : :symbol) (predicate : :procedure) candidate context)
   (yuanxu-type-classify (yuanxu-predicate-contract identity predicate) candidate context))
 
-(def (kind-contract identity expected)
+(def (kind-contract (identity : :symbol) expected) => :procedure
   (lambda (candidate context)
     (graph-classify identity (lambda (value) (eq? value expected))
               candidate context)))
@@ -64,12 +64,13 @@
       field-name: GraphLabel
       field-mode: GraphFieldMode))
 
-(def (valid-fields? fields)
-  (and (list? fields)
-       (andmap (lambda (field)
-                 (yuanxu-validation-evidence-accepted?
-                  (yuanxu-contract-admit GraphFieldContract field #f)))
-               fields)))
+(def (valid-fields? fields) => :boolean
+  (if (and (list? fields)
+           (andmap (lambda (field)
+                     (yuanxu-validation-evidence-accepted?
+                      (yuanxu-contract-admit GraphFieldContract field #f)))
+                   fields))
+    #t #f))
 
 (define-type (GraphFields @ YuanxuContract.)
   identity: 'gerbil-parser/graph-fields
@@ -87,19 +88,20 @@
       graph-label: GraphLabel
       field-rules: GraphFields))
 
-(def (valid-nodes? nodes)
-  (and (list? nodes)
-       (not (null? nodes))
-       (andmap (lambda (node)
-                 (yuanxu-validation-evidence-accepted?
-                  (yuanxu-contract-admit GraphNodeContract node #f)))
-               nodes)
-       (let loop ((rest nodes) (seen '()))
-         (if (null? rest)
-           #t
-           (let (kind (.ref (car rest) 'cst-node-kind))
-             (and (not (memq kind seen))
-                  (loop (cdr rest) (cons kind seen))))))))
+(def (valid-nodes? nodes) => :boolean
+  (if (and (list? nodes)
+           (not (null? nodes))
+           (andmap (lambda (node)
+                     (yuanxu-validation-evidence-accepted?
+                      (yuanxu-contract-admit GraphNodeContract node #f)))
+                   nodes)
+           (let loop ((rest nodes) (seen '()))
+             (if (null? rest)
+               #t
+               (let (kind (.ref (car rest) 'cst-node-kind))
+                 (and (not (memq kind seen))
+                      (loop (cdr rest) (cons kind seen)))))))
+    #t #f))
 
 (define-type (GraphNodes @ YuanxuContract.)
   identity: 'gerbil-parser/graph-nodes

@@ -6,14 +6,14 @@
 ;; Session = private aggregation table and current frame. Frames never escape
 ;; a synchronous call. Nested parsers and exceptions restore their caller.
 (def current-fold-cost-session (make-parameter #f))
-(def (make-fold-cost-session) (vector (make-hash-table-eq) #f))
+(def (make-fold-cost-session) => :vector (vector (make-hash-table-eq) #f))
 (def (clock-ns)
   (let (time (current-system-time-precise))
     (+ (* (timespec-tv_sec time) 1000000000) (timespec-tv_nsec time))))
 
 ;; Count-only products avoid timing thunks and frame allocation at every leaf.
 ;; They still incur table updates and are never admitted as timing products.
-(def (fold-cost-count! name (amount 1))
+(def (fold-cost-count! (name : :symbol) (amount 1))
   (unless (and (exact-integer? amount) (>= amount 0))
     (error "invalid diagnostic count increment" amount))
   (let (session (current-fold-cost-session))
@@ -24,7 +24,7 @@
                         (hash-put! table name created) created))))
         (vector-set! row 0 (+ amount (vector-ref row 0)))))))
 
-(def (call-with-fold-cost name thunk)
+(def (call-with-fold-cost (name : :symbol) (thunk : :procedure))
   (let (session (current-fold-cost-session))
     (if (not session) (thunk)
       (let* ((parent (vector-ref session 1))
@@ -50,7 +50,7 @@
                       (lambda (exception) (finish #f) (raise exception)) thunk))
           (finish #t) value)))))
 
-(def (fold-cost-rows session)
+(def (fold-cost-rows (session : :vector))
   (unless (not (vector-ref session 1)) (error "Fold diagnostic frame still active"))
   (let (rows '())
     (hash-for-each

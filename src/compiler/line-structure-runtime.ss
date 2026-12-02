@@ -47,7 +47,7 @@
         line-structure-runtime-source
         generate-line-structure-runtime-module)
 
-(def (kind-index kinds name category)
+(def (kind-index (kinds : :list) (name : :symbol) (category : :symbol))
   (let loop ((rest kinds) (index 0))
     (cond
      ((null? rest) (error "unknown line-structure syntax kind" name category))
@@ -57,19 +57,19 @@
       index)
      (else (loop (cdr rest) (+ index 1))))))
 
-(def (kind-value kinds name category)
+(def (kind-value (kinds : :list) (name : :symbol) (category : :symbol))
   (rust-number (kind-index kinds name category)))
 
-(def (marker-value marker)
+(def (marker-value (marker : :string))
   (rust-number (char->integer (string-ref marker 0))))
 
 (def (boolean-value value)
   (rust-identifier (if value "true" "false")))
 
-(def (optional-value value project)
+(def (optional-value value (project : :procedure))
   (if value (rust-some (project value)) (rust-none)))
 
-(def (heading-value kinds heading)
+(def (heading-value (kinds : :list) heading)
   (rust-struct HeadingLineRule
     (marker (marker-value (heading-line-marker heading)))
     (separator (marker-value (heading-line-separator heading)))
@@ -84,7 +84,7 @@
           (title_token (kind-value kinds (heading-fields-title-token fields) 'token))
           (trivia_token (kind-value kinds (heading-fields-trivia-token fields) 'token))))))))
 
-(def (body-line-value kinds body-line)
+(def (body-line-value (kinds : :list) body-line)
   (rust-struct KeyValueLineRule
     (marker (marker-value (key-value-line-marker body-line)))
     (node (kind-value kinds (key-value-line-node body-line) 'node))
@@ -92,7 +92,7 @@
     (value_token (kind-value kinds (key-value-line-value-token body-line) 'token))
     (trivia_token (kind-value kinds (key-value-line-trivia-token body-line) 'token))))
 
-(def (block-header-value kinds header)
+(def (block-header-value (kinds : :list) header)
   (rust-struct BlockHeaderRule
     (argument_token (kind-value kinds (block-header-argument-token header) 'token))
     (trivia_token (kind-value kinds (block-header-trivia-token header) 'token))))
@@ -111,7 +111,7 @@
      ((elements) "BlockContents::Elements")
      (else (error "unknown block contents policy" block)))))
 
-(def (block-value kinds block)
+(def (block-value (kinds : :list) block)
   (rust-struct BlockLineRule
     (opening (rust-string (block-line-opening block)))
     (opening_mode (rust-identifier
@@ -135,7 +135,7 @@
     (header (optional-value (block-line-header block)
                             (lambda (value) (block-header-value kinds value))))))
 
-(def (inline-link-value kinds inline)
+(def (inline-link-value (kinds : :list) inline)
   (rust-struct InlineLinkRule
     (opening (rust-string (inline-link-opening inline)))
     (separator (rust-string (inline-link-separator inline)))
@@ -145,7 +145,7 @@
     (description_token (kind-value kinds (inline-link-description-token inline) 'token))
     (trivia_token (kind-value kinds (inline-link-trivia-token inline) 'token))))
 
-(def (table-value kinds table)
+(def (table-value (kinds : :list) table)
   (rust-struct TableLineRule
     (delimiter (marker-value (table-line-delimiter table)))
     (table_node (kind-value kinds (table-line-table-node table) 'node))
@@ -157,7 +157,7 @@
     (trivia_token (kind-value kinds (table-line-trivia-token table) 'token))
     (rule_token (kind-value kinds (table-line-rule-token table) 'token))))
 
-(def (list-value kinds list-rule)
+(def (list-value (kinds : :list) list-rule)
   (rust-struct ListLineRule
     (unordered_markers (rust-string (list-line-unordered-markers list-rule)))
     (ordered (boolean-value (list-line-ordered list-rule)))
@@ -167,7 +167,7 @@
     (bullet_token (kind-value kinds (list-line-bullet-token list-rule) 'token))
     (trivia_token (kind-value kinds (list-line-trivia-token list-rule) 'token))))
 
-(def (key-line-value kinds rule)
+(def (key-line-value (kinds : :list) rule)
   (rust-struct KeyLineRule
     (prefix (rust-string (key-line-prefix rule)))
     (keys (rust-array (map rust-string (key-line-keys rule))))
@@ -187,7 +187,7 @@
     (value_token (kind-value kinds (key-line-value-token rule) 'token))
     (trivia_token (kind-value kinds (key-line-trivia-token rule) 'token))))
 
-(def (line-structure-digest grammar-digest heading blocks text table list-rule key-lines)
+(def (line-structure-digest (grammar-digest : :string) heading (blocks : :list) text table list-rule (key-lines : :list))
   (sha256-text
    (call-with-output-string
     (lambda (port)
@@ -327,7 +327,7 @@
 (def (line-structure-runtime-source language-grammar structure)
   (rust-render (line-structure-runtime-syntax language-grammar structure)))
 
-(def (generate-line-structure-runtime-module output-path language-grammar structure)
+(def (generate-line-structure-runtime-module (output-path : :string) language-grammar structure)
   (let (source (line-structure-runtime-source language-grammar structure))
     (call-with-output-file output-path
       (lambda (port) (display source port)))))

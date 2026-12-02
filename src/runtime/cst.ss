@@ -26,8 +26,6 @@
 
 ;;; Replays accepted artifact events with a private stack and publishes exactly
 ;;; one immutable root only after balanced node and field frames are observed.
-;; parse-artifact->cst
-;; : (-> ParseArtifact SyntaxNode)
 (def (parse-artifact->cst artifact)
   (unless (and (parse-artifact-valid? artifact)
                (parse-artifact-success? artifact))

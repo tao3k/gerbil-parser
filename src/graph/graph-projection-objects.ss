@@ -61,6 +61,7 @@
    (graph-field-mode field-mode))
   (projections))
 
-(def (graph-projection? value)
-  (yuanxu-validation-evidence-accepted?
-   (yuanxu-contract-admit GraphProjectionContract value #f)))
+(def (graph-projection? value) => :boolean
+  (if (yuanxu-validation-evidence-accepted?
+       (yuanxu-contract-admit GraphProjectionContract value #f))
+    #t #f))

@@ -38,39 +38,40 @@
         line-starts-with-ascii-ci? fold-line-prefix-boundary? fold-line-blank?
         fold-line-has-word-after-prefix? fold-line-has-key-after-prefix?)
 
-(def (fold-join-marks-handled? forms handled)
-  (any (lambda (form)
-         (and (pair? form)
-              (case (car form)
-                ((set-bool)
-                 (and (= (length form) 3) (eq? (cadr form) handled)
-                      (equal? (caddr form) '(bool #t))))
-                ((if)
-                 (and (= (length form) 4)
-                      (or (fold-join-marks-handled? (caddr form) handled)
-                          (fold-join-marks-handled? (cadddr form) handled))))
-                ((for-line-bytes)
-                 (and (= (length form) 5)
-                      (fold-join-marks-handled? (list-ref form 4) handled)))
-                ((with-source-bounds)
-                 (and (= (length form) 4)
-                      (fold-join-marks-handled? (cadddr form) handled)))
-                (else #f))))
-       forms))
-(def (fold-state states name)
+(def (fold-join-marks-handled? (forms : :list) (handled : :symbol)) => :boolean
+  (if (any (lambda (form)
+             (and (pair? form)
+                  (case (car form)
+                    ((set-bool)
+                     (and (= (length form) 3) (eq? (cadr form) handled)
+                          (equal? (caddr form) '(bool #t))))
+                    ((if)
+                     (and (= (length form) 4)
+                          (or (fold-join-marks-handled? (caddr form) handled)
+                              (fold-join-marks-handled? (cadddr form) handled))))
+                    ((for-line-bytes)
+                     (and (= (length form) 5)
+                          (fold-join-marks-handled? (list-ref form 4) handled)))
+                    ((with-source-bounds)
+                     (and (= (length form) 4)
+                          (fold-join-marks-handled? (cadddr form) handled)))
+                    (else #f))))
+           forms)
+    #t #f))
+(def (fold-state states (name : :symbol))
   (if (fold-state-frame? states)
     (fold-frame-ref states name)
     (let (entry (assq name states))
       (unless entry (error "undeclared event fold state" name))
       (cdr entry))))
 
-(def (rust-state-name name)
+(def (rust-state-name (name : :symbol))
   (list->string
    (map (lambda (character)
           (if (char=? character #\-) #\_ character))
         (string->list (symbol->string name)))))
 
-(def (validate-state-names states)
+(def (validate-state-names (states : :list))
   (let loop ((rest states) (seen []))
     (unless (null? rest)
       (let (name (rust-state-name (caar rest)))
@@ -78,7 +79,7 @@
           (error "duplicate event fold state" name))
         (loop (cdr rest) (cons name seen))))))
 
-(def (fold-state-of-type states name predicate)
+(def (fold-state-of-type states (name : :symbol) (predicate : :procedure))
   (let (value (fold-state states name))
     (unless (predicate value) (error "event fold state has wrong type" name))
     value))
@@ -110,10 +111,10 @@
           (when cache (table-set! cache values index))
           index))))
 
-(def (fold-unsigned? value)
-  (and (exact-integer? value) (>= value 0)))
+(def (fold-unsigned? value) => :boolean
+  (if (and (exact-integer? value) (>= value 0)) #t #f))
 
-(def (fold-offset expression line start end states indices)
+(def (fold-offset expression (line : :string) (start : :fixnum) (end : :fixnum) states (indices : :list))
   (cond
    ((eq? expression 'start) start)
    ((eq? expression 'end) end)
@@ -192,7 +193,7 @@
       (else (error "unsupported event fold source offset" expression))))))
 
 
-(def (fold-offset-ir expression states indices)
+(def (fold-offset-ir expression (states : :list) (indices : :list))
   (cond
    ((memq expression '(start end)) (symbol->string expression))
    ((not (pair? expression))
@@ -249,7 +250,7 @@
              ("name" (rust-state-name (cadr expression)))))
       (else (error "unsupported event fold source offset" expression))))))
 
-(def (fold-uint expression line start end states indices)
+(def (fold-uint (expression : :pair) (line : :string) (start : :fixnum) (end : :fixnum) states (indices : :list))
   (case (car expression)
     ((uint)
      (unless (and (= (length expression) 2)
@@ -282,7 +283,7 @@
              index 0)))))
     (else (error "unsupported event fold unsigned expression" expression))))
 
-(def (fold-uint-ir expression states indices allow-line?)
+(def (fold-uint-ir (expression : :pair) (states : :list) (indices : :list) allow-line?)
   (case (car expression)
     ((uint)
      (unless (and (= (length expression) 2)
@@ -322,7 +323,7 @@
            ("separator" (fold-marker-byte (caddr expression)))))
     (else (error "unsupported event fold unsigned expression" expression))))
 
-(def (fold-predicate expression source-bytes line start end states indices)
+(def (fold-predicate expression (source-bytes : :u8vector) (line : :string) (start : :fixnum) (end : :fixnum) states (indices : :list))
   (unless (pair? expression)
     (error "event fold predicate must be structured" expression))
   (case (car expression)
@@ -538,7 +539,9 @@
     (if (= remaining 0) events
       (loop (- remaining 1) (cons '(finish) events)))))
 
-(def (fold-statements statements source-bytes line start end states indices helpers
+(def (fold-statements (statements : :list) (source-bytes : :u8vector) (line : :string)
+                      (start : :fixnum) (end : :fixnum) (states :~ fold-state-frame?)
+                      (indices : :list) (helpers : :table)
                       (active-helpers '()) (reversed '()))
   (let (view (current-fold-line-view))
     (if (and view (eq? line (car view)))
@@ -551,8 +554,10 @@
 ;; Thread one persistent reversed event chain through nested execution.
 ;; Only the source-line/output boundary restores forward order; no shared
 ;; mutable queue or continuation-sensitive builder escapes the request.
-(def (fold-statements/line-view statements source-bytes line start end states
-                               indices helpers active-helpers reversed)
+(def (fold-statements/line-view (statements : :list) (source-bytes : :u8vector) (line : :string)
+                                (start : :fixnum) (end : :fixnum) (states :~ fold-state-frame?)
+                                (indices : :list) (helpers : :table)
+                                (active-helpers : :list) (reversed : :list))
   (let (state states)
    (let loop ((rest statements) (reversed reversed))
     (if (null? rest) reversed
@@ -735,35 +740,36 @@
                   (else (error "unsupported event fold statement" form)))))
           (loop (cdr rest) step))))))
 
-(def (run-event-fold source root initial line-forms finish-forms
+(def (run-event-fold (source : :string) root initial line-forms finish-forms
                      (helpers '()) (overrides '()))
   (run-event-fold-program
    (prepare-event-fold-program root initial line-forms finish-forms helpers)
    source overrides))
 
-(def (run-event-fold-program program source (overrides '()))
+(def (run-event-fold-program program (source : :string) (overrides '()))
   (unless (event-fold-program? program) (error "event fold requires prepared program"))
-  (parameterize ((current-future-scan-cache #f)
-                 (current-fold-byte-set-cache (make-table test: eq?)))
-   (let ((source-bytes (string->utf8 source))
-        (states (instantiate-fold-state-frame (event-fold-program-layout program)))
-        (root (event-fold-program-root program))
-        (line-forms (event-fold-program-line-forms program))
-        (finish-forms (event-fold-program-finish-forms program))
-        (helpers (event-fold-program-helpers program)))
-    (for-each (lambda (override)
-                (fold-state-of-type states (car override) fold-unsigned?)
-                (unless (fold-unsigned? (cdr override))
-                  (error "invalid event fold parameter override" override))
-                (fold-frame-update! states (car override) (cdr override)))
-              overrides)
-    (let* ((reversed
-            (fold-source-lines
-             source (list (list 'start root))
-             (lambda (line start end reversed)
-               (fold-statements line-forms source-bytes line start end
-                                states '() helpers '() reversed))))
-           (closing
-            (fold-statements finish-forms source-bytes "" 0 0
-                             states '() helpers '() reversed)))
-      (reverse (cons '(finish) closing))))))
+  (using ((overrides : :list))
+    (parameterize ((current-future-scan-cache #f)
+                   (current-fold-byte-set-cache (make-table test: eq?)))
+     (let ((source-bytes (string->utf8 source))
+          (states (instantiate-fold-state-frame (event-fold-program-layout program)))
+          (root (event-fold-program-root program))
+          (line-forms (event-fold-program-line-forms program))
+          (finish-forms (event-fold-program-finish-forms program))
+          (helpers (event-fold-program-helpers program)))
+      (for-each (lambda (override)
+                  (fold-state-of-type states (car override) fold-unsigned?)
+                  (unless (fold-unsigned? (cdr override))
+                    (error "invalid event fold parameter override" override))
+                  (fold-frame-update! states (car override) (cdr override)))
+                overrides)
+      (let* ((reversed
+              (fold-source-lines
+               source (list (list 'start root))
+               (lambda (line start end reversed)
+                 (fold-statements line-forms source-bytes line start end
+                                  states '() helpers '() reversed))))
+             (closing
+              (fold-statements finish-forms source-bytes "" 0 0
+                               states '() helpers '() reversed)))
+        (reverse (cons '(finish) closing)))))))

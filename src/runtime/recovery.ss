@@ -35,7 +35,7 @@
 ;;; The ordinary rejected artifact already owns the complete fallback lexical
 ;;; stream. Reuse it for private recovery instead of scanning the source again.
 ;;; A lexical failure may publish no tokens; retain the existing fallback then.
-(def (rejected-artifact-tokens artifact)
+(def (rejected-artifact-tokens (artifact : :list))
   (let ((events (parse-artifact-events artifact))
         (length (parse-artifact-ref artifact 'sourceByteLength)))
     (let loop ((rest events) (offset 0) (tokens '()))
@@ -51,7 +51,6 @@
                       tokens))))
        (else #f)))))
 
-;; : (-> Terminal (OrFalse String))
 (def (terminal-literal terminal)
   (and (pair? terminal)
        (eq? (car terminal) 'terminal)
@@ -60,25 +59,21 @@
        (pair? (cddr terminal))
        (caddr terminal)))
 
-;; : (-> LRFailureFrontier (List String))
-(def (frontier-literals frontier)
+(def (frontier-literals (frontier :~ lr-failure-frontier?))
   (filter-map terminal-literal
               (lr-failure-frontier-expected-terminals frontier)))
 
-;; : (-> (List Token) Nat)
-(def (tokens-end-offset tokens)
+(def (tokens-end-offset (tokens : :list))
   (if (pair? tokens) (token-end (last tokens)) 0))
 
-;; : (-> String Nat RecoveryOperation)
-(def (missing-operation literal offset)
+(def (missing-operation (literal : :string) (offset : :fixnum))
   (list (cons 'kind 'MISSING)
         (cons 'literal literal)
         (cons 'startByte offset)
         (cons 'endByte offset)
         (cons 'cost 1)))
 
-;; : (-> Token RecoveryOperation)
-(def (skipped-operation source-token)
+(def (skipped-operation (source-token : :vector))
   (list (cons 'kind 'SKIPPED)
         (cons 'tokenKind (token-kind source-token))
         (cons 'lexeme (token-lexeme source-token))
@@ -86,8 +81,7 @@
         (cons 'endByte (token-end source-token))
         (cons 'cost 1)))
 
-;; : (-> Token String RecoveryOperation)
-(def (error-operation source-token literal)
+(def (error-operation (source-token : :vector) (literal : :string))
   (list (cons 'kind 'ERROR)
         (cons 'tokenKind (token-kind source-token))
         (cons 'lexeme (token-lexeme source-token))
@@ -96,9 +90,7 @@
         (cons 'endByte (token-end source-token))
         (cons 'cost 2)))
 
-;; : (-> ParserMachine List Nat
-;;        (Values (OrFalse List) Nat Boolean (OrFalse LRFailureFrontier)))
-(def (find-recovery machine tokens budget)
+(def (find-recovery machine (tokens : :list) (budget : :fixnum))
   (with-catch
    (lambda (condition)
      (if (lr-rejection-condition? condition)
@@ -158,10 +150,8 @@
                      (find-replacement literals)))
              (values operation attempts exhausted? frontier))))))))
 
-;; : (-> ParserMachine ParseArtifact (Maybe List) Symbol
-;;        (Maybe RecoveryOperation) Nat Nat Boolean RecoveryReceipt)
-(def (recovery-receipt machine artifact recovery-row outcome operation
-                       attempts budget exhausted? frontier token-count)
+(def (recovery-receipt machine (artifact : :list) recovery-row (outcome : :symbol) operation
+                       (attempts : :fixnum) (budget : :fixnum) (exhausted? : :boolean) frontier (token-count : :fixnum))
   (list
    (cons 'schema +recovery-receipt-schema+)
    (cons 'grammarDigest (parser-machine-grammar-digest machine))
@@ -190,8 +180,6 @@
 ;;; ParseArtifact v1. A candidate is actionable recovery evidence, never a
 ;;; recovered publication or a partial CST.
 ;; parse-source/recover
-;;   : (-> ParserMachine String Nat
-;;          (Values ParseArtifact RecoveryReceipt))
 ;;   | doc m%
 ;;       Searches typed private recovery candidates without widening v1.
 ;;
@@ -246,23 +234,23 @@
 ;;;   - `'ambiguous-tie`:    >= 2 distinct minimum-cost repairs tie -> fail-closed
 ;;;   - `'unrecovered`:      0 repairs within `(max-cost, budget)` -> fail-closed
 
-(def (take-prefix lst count)
+(def (take-prefix (lst : :list) (count : :fixnum))
   (let loop ((rest lst) (n count) (acc '()))
     (if (or (<= n 0) (null? rest))
       (reverse acc)
       (loop (cdr rest) (- n 1) (cons (car rest) acc)))))
 
-(def (operation-signature op)
+(def (operation-signature (op : :list))
   (list (cdr (assq 'kind op))
         (let ((e (assq 'literal op))) (and e (cdr e)))
         (let ((e (assq 'replacement op))) (and e (cdr e)))
         (cdr (assq 'startByte op))
         (cdr (assq 'endByte op))))
 
-(def (ops-signature ops)
+(def (ops-signature (ops : :list))
   (map operation-signature ops))
 
-(def (find-cpct-plus-recoveries machine tokens max-cost budget)
+(def (find-cpct-plus-recoveries machine (tokens : :list) (max-cost : :fixnum) (budget : :fixnum))
   (with-catch
    (lambda (condition)
      (if (lr-rejection-condition? condition)
@@ -366,8 +354,10 @@
            (else
             (values 'unrecovered '() #f 0 0 attempts exhausted? initial-frontier))))))))
 
-(def (cpct-plus-receipt machine artifact row outcome operations unique? total-cost
-                        ambiguous-count attempts max-cost budget exhausted? frontier token-count)
+(def (cpct-plus-receipt machine (artifact : :list) row (outcome : :symbol) (operations : :list)
+                        (unique? : :boolean) (total-cost : :fixnum) (ambiguous-count : :fixnum)
+                        (attempts : :fixnum) (max-cost : :fixnum) (budget : :fixnum)
+                        (exhausted? : :boolean) frontier (token-count : :fixnum))
   (list
    (cons 'schema +cpct-plus-recovery-receipt-schema+)
    (cons 'grammarDigest (parser-machine-grammar-digest machine))

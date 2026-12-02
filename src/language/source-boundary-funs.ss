@@ -8,7 +8,7 @@
                  block-line-unclosed block-line-heading-bound block-line-case-insensitive
                  key-value-line-marker))
 (export source-container-boundary-condition)
-(def (query-condition query stop parent)
+(def (query-condition (query :~ source-boundary-query?) (stop : :string) parent)
   (let* ((heading (.ref query 'heading))
          (marker (heading-line-marker heading)) (separator (heading-line-separator heading)))
     (case (.ref query 'mode)

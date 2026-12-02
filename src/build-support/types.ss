@@ -7,16 +7,17 @@
 ;; std/make owns option/metadata semantics, including nested submodule specs
 ;; such as (submodules: ("child")). Constrain forwarded option data to
 ;; structured Scheme atoms/lists without Any.
-(def (build-option-datum? value)
-  (or (null? value)
-      (symbol? value)
-      (keyword? value)
-      (string? value)
-      (boolean? value)
-      (exact-integer? value)
-      (and (pair? value)
-           (build-option-datum? (car value))
-           (build-option-datum? (cdr value)))))
+(def (build-option-datum? value) => :boolean
+  (if (or (null? value)
+          (symbol? value)
+          (keyword? value)
+          (string? value)
+          (boolean? value)
+          (exact-integer? value)
+          (and (pair? value)
+               (build-option-datum? (car value))
+               (build-option-datum? (cdr value))))
+    #t #f))
 
 (define-type (BuildOptionDatum @ Type.)
   .element?: build-option-datum?)

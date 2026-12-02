@@ -1,7 +1,7 @@
 ;;; An Element projection consumes the same effects as the navigation index.
 (import (only-in ./fold-index fold-index-owner make-fold-index fold-index-start! fold-index-token!
                  fold-index-finish! fold-index-publish! fold-index-position fold-index-open))
-(export make-fold-graph fold-graph-start! fold-graph-token!
+(export fold-graph-state make-fold-graph fold-graph-start! fold-graph-token!
         fold-graph-finish! fold-graph-publish!)
 
 ;; An unpublished row is its own open frame: #(rule parent start id firsts fields).
@@ -21,7 +21,7 @@
 (def (active-id frame)
   (if (pair? frame) (car frame) (and frame (##vector-ref frame 3))))
 
-(def (fold-graph-start! (sink : fold-graph-state) kind)
+(def (fold-graph-start! (sink : fold-graph-state) kind) => fold-graph-state
   (let* ((index (fold-graph-state-index sink))
          (rule (vector-ref (fold-graph-state-rules sink) kind))
          (parent (fold-graph-state-active sink))
@@ -66,13 +66,13 @@
       (capture! owner (car fields) start end)
       (loop (cdr fields)))))
 
-(def (fold-graph-token! (sink : fold-graph-state) kind from until)
+(def (fold-graph-token! (sink : fold-graph-state) kind from until) => fold-graph-state
   (fold-index-token! (fold-graph-state-index sink) kind from until)
   (let (active (fold-graph-state-active sink))
     (when (vector? active) (capture-kind! active kind from until)))
   sink)
 
-(def (fold-graph-finish! (sink : fold-graph-state))
+(def (fold-graph-finish! (sink : fold-graph-state)) => fold-graph-state
   (let ((index (fold-graph-state-index sink)) (active (fold-graph-state-active sink)))
     (when active
       (fold-index-open index
@@ -103,7 +103,7 @@
     (fold-index-finish! index))
   sink)
 
-(def (fold-graph-publish! (sink : fold-graph-state))
+(def (fold-graph-publish! (sink : fold-graph-state)) => :vector
   (let* ((index (fold-index-publish! (fold-graph-state-index sink)))
          (records (reverse! (fold-graph-state-records sink))))
     (fold-graph-state-records-set! sink '())

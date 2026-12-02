@@ -19,26 +19,20 @@
                  build-states-via-follow-partition-lr1))
 (export compile-lr-spec)
 
-;; fork-action
-;; : (-> List List List)
-(def (fork-action left right)
+(def (fork-action (left : :pair) (right : :pair))
   (let* ((left-actions (if (eq? (car left) 'fork) (cdr left) (list left)))
          (right-actions (if (eq? (car right) 'fork) (cdr right) (list right))))
     (cons 'fork (union-values left-actions right-actions))))
 
-;; : (-> (Maybe List) Boolean)
-(def (dynamic-precedence? precedence)
-  (and precedence (eq? (car precedence) 'dynamic)))
+(def (dynamic-precedence? precedence) => :boolean
+  (if (and precedence (eq? (car precedence) 'dynamic)) #t #f))
 
-;; : (-> Symbol List List String Datum List)
-(def (fork-or-reject conflict-policy shift reduce message evidence)
+(def (fork-or-reject (conflict-policy : :symbol) (shift : :pair) (reduce : :pair) (message : :string) evidence)
   (if (memq conflict-policy '(selective-glr probe))
     (fork-action shift reduce)
     (error message evidence)))
 
-;; resolve-shift-reduce
-;; : (-> Datum List List Vector Symbol List)
-(def (resolve-shift-reduce terminal shift reduce table conflict-policy)
+(def (resolve-shift-reduce terminal (shift : :pair) (reduce : :pair) (table : :vector) (conflict-policy : :symbol))
   (let* ((production (vector-ref table (cadr reduce)))
          (reduce-precedence (production-precedence production))
          (shift-precedence (caddr shift)))
@@ -67,9 +61,7 @@
           (error "unknown static associativity"
                  terminal reduce-precedence))))))))
 
-;; resolve-reduce-reduce
-;; : (-> Datum List List Vector Symbol List)
-(def (resolve-reduce-reduce terminal left right table conflict-policy)
+(def (resolve-reduce-reduce terminal (left : :pair) (right : :pair) (table : :vector) (conflict-policy : :symbol))
   (let* ((left-production (vector-ref table (cadr left)))
          (right-production (vector-ref table (cadr right)))
          (left-precedence (production-precedence left-production))
@@ -91,9 +83,8 @@
       (error "unresolved reduce/reduce conflict"
              terminal left-production right-production)))))
 
-;; resolve-action
-;; : (-> Fixnum Datum List List Vector Symbol List)
-(def (resolve-action state terminal current action table conflict-policy)
+(def (resolve-action (state : :fixnum) terminal (current : :pair) (action : :pair)
+                     (table : :vector) (conflict-policy : :symbol))
   (cond
    ((equal? current action) current)
    ((or (eq? (car current) 'fork) (eq? (car action) 'fork))
@@ -120,8 +111,9 @@
    (else
     (error "unresolved LR action conflict" state terminal current action))))
 
-(def (resolve-action/diagnosed state terminal current action table policy
-                               reject-conflict items)
+(def (resolve-action/diagnosed (state : :fixnum) terminal (current : :pair) (action : :pair)
+                               (table : :vector) (policy : :symbol)
+                               (reject-conflict : :procedure) (items : :list))
   (with-catch
    (lambda (condition)
      (reject-conflict condition state items terminal current action))
@@ -129,8 +121,10 @@
 
 ;; Reconstruct occurrence evidence only after admission rejects an action pair.
 ;; This sidecar never enters the canonical table, serialized IR or runtime.
-(def (reject-lr-conflict condition rules root policy table layout core-symbols
-                         state items terminal left right)
+(def (reject-lr-conflict condition (rules : :list) (root : :symbol) (policy : :symbol)
+                         (table : :vector) layout (core-symbols : :vector)
+                         (state : :fixnum) (items : :list) terminal
+                         (left : :pair) (right : :pair))
   (def origins (make-vector (vector-length table) #f))
   (def sources
     (let (entry (assq 'rule (current-grammar-source-map)))
@@ -147,7 +141,7 @@
                (list (cons 'rule root) (cons 'expressionPath '())
                      (cons 'loweringOperation 'augmented-start)
                      (cons 'source '())))
-  (def (action-evidence action)
+  (def (action-evidence (action : :pair))
     (cons (cons 'action action)
           (if (eq? (car action) 'reduce)
             (list (cons 'expressionOrigin (vector-ref origins (cadr action)))) '())))
@@ -170,9 +164,8 @@
                                          (cons 'actions (map action-evidence (list left right)))
                                          (cons 'shiftItems shift-items))))))))
 
-;; index-state-rows
-;; : (-> List Fixnum Procedure Procedure Vector)
-(def (index-state-rows rows state-count key-procedure value-procedure)
+(def (index-state-rows (rows : :list) (state-count : :fixnum)
+                       (key-procedure : :procedure) (value-procedure : :procedure))
   (let (indexed (make-vector state-count '()))
     (for-each
      (lambda (row)
@@ -187,11 +180,10 @@
         (loop (+ state 1))))
     indexed))
 
-;; build-actions
-;; : (-> Vector Fixnum Vector Vector List Vector Vector Pair Vector Symbol
-;;        (values Vector Fixnum))
-(def (build-actions states state-count lookaheads lookahead-offsets transitions table
-                    terminal-values layout core-symbols conflict-policy reject-conflict)
+(def (build-actions (states : :vector) (state-count : :fixnum) (lookaheads : :vector)
+                    (lookahead-offsets : :vector) (transitions : :list) (table : :vector)
+                    (terminal-values : :vector) layout (core-symbols : :vector)
+                    (conflict-policy : :symbol) (reject-conflict : :procedure))
   (let ((actions (make-vector state-count '()))
         (transition-rows
          (index-state-rows transitions state-count cadr caddr))
@@ -229,7 +221,7 @@
        (let ((terminal-order '())
              (shift-order '())
              (lookahead-node (vector-ref lookahead-offsets state-id)))
-         (def (install! terminal-id action)
+         (def (install! (terminal-id : :fixnum) (action : :pair))
            (when (and layout? (eq? (car action) 'reduce))
              (vector-set! raw-reductions terminal-id
               (cons action (vector-ref raw-reductions terminal-id))))
@@ -312,18 +304,14 @@
          (force-output))))
     (values actions publication-count)))
 
-;; build-gotos
-;; : (-> List Fixnum Vector)
-(def (build-gotos transitions state-count)
+(def (build-gotos (transitions : :list) (state-count : :fixnum))
   (index-state-rows
    (filter (lambda (row) (nonterminal-symbol? (cadr row))) transitions)
    state-count
    (lambda (row) (nonterminal-name (cadr row)))
    caddr))
 
-;; trace-lr-phase
-;; : (-> Symbol Fixnum Flonum Void)
-(def (trace-lr-phase phase count started)
+(def (trace-lr-phase (phase : :symbol) (count : :fixnum) (started : :real))
   (when (equal? (getenv "GERBIL_PARSER_LR_TRACE" #f) "1")
     (display "[gerbil-parser-lr] phase=")
     (display phase)
@@ -336,9 +324,7 @@
 
 ;;; Linearizes lowering, fixed-point analysis, state construction, conflict
 ;;; resolution, and publication into the canonical immutable LR spec v1.
-;; compile-lr-spec
-;; : (-> List Symbol Symbol Boolean List)
-(def (compile-lr-spec/selected rules root conflict-policy
+(def (compile-lr-spec/selected (rules : :list) (root : :symbol) (conflict-policy : :symbol)
                                case-insensitive? construction)
   (unless (memq construction
                 '(lalr canonical-lr1 partitioned-lr1 follow-partition-lr1))
@@ -429,13 +415,14 @@
 ;;; The ordinary path stays LALR. Probe publishes unresolved cells as forks
 ;;; without admitting GLR lowering; only those cells trigger the LR(1) route.
 ;;; This avoids using exception construction as routine algorithm selection.
-(def (lr-spec-has-fork? spec)
-  (vector-any
-   (lambda (row)
-     (any (lambda (entry) (eq? (car (cdr entry)) 'fork)) row))
-   (lr-spec-ref spec 'actions)))
+(def (lr-spec-has-fork? spec) => :boolean
+  (if (vector-any
+       (lambda (row)
+         (any (lambda (entry) (eq? (car (cdr entry)) 'fork)) row))
+       (lr-spec-ref spec 'actions))
+    #t #f))
 
-(def (compile-lr-spec rules root (conflict-policy 'reject)
+(def (compile-lr-spec (rules : :list) (root : :symbol) (conflict-policy 'reject)
                       (case-insensitive? #f) (construction 'lalr))
   (if (eq? construction 'lalr-then-follow)
     (if (eq? conflict-policy 'reject)

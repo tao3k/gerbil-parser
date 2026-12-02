@@ -22,7 +22,8 @@
 ;;; first character. Rule ordinal preserves kind, precedence, and tie order;
 ;;; equal candidate sets and the common all-rule fallback prove equal scans.
 ;;; Non-ASCII and unknown lexical expressions keep their conservative path.
-(def (prepare-lexical-certificates rules mode-keys all-key metadata)
+(def (prepare-lexical-certificates (rules : :list) (mode-keys : :vector) (all-key : :vector) (metadata : :list))
+  => :vector
   (let ((interner (make-value-interner)) (rule-vector (list->vector rules))
         (certificate-vector (list->vector metadata)))
     (def (normalize key mask)
@@ -103,7 +104,7 @@
 
 ;;; Plan construction and scanning are shared native engine code. Language
 ;;; expansion contributes only rule scanners and conservative certificates.
-(def (prepare-generated-lexer bare-rules metadata-thunk mode-catalog
+(def (prepare-generated-lexer (bare-rules : :list) (metadata-thunk : :procedure) (mode-catalog : :vector)
                                (ranked-scanner-factory make-ranked-lexical-scanner-factory))
    (let* ((rules
            (let loop ((remaining bare-rules) (ordinal 0) (found '()))

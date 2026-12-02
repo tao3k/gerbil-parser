@@ -8,16 +8,17 @@
         (only-in ../runtime/region-scanner region-plan-specification))
 (export ScannerProfile. ScannerProfileContract defscanner-profile compile-scanner-profile)
 (def ScannerProfile. (.o modes: '() tokens: '() initial-mode: #f rules: '()))
-(def (profile-ir profile)
+(def (profile-ir (profile :~ object?))
  (let* ((tokens (.ref profile 'tokens))
         (role (make-contextual-role 'source
                 (map (lambda (token) (make-contextual-method token 'any 'any token token)) tokens)))
         (dispatch (compile-contextual-dispatch (list role) (.ref profile 'modes) '(source) tokens))
         (rules (map (lambda (row) (apply make-contextual-scan-rule row)) (.ref profile 'rules))))
   (compile-contextual-scanner rules dispatch (.ref profile 'initial-mode))))
-(def (profile-valid? profile)
- (with-catch (lambda (_) #f) (lambda ()
-  (and (object? profile) (profile-ir profile) #t))))
+(def (profile-valid? profile) => :boolean
+ (if (with-catch (lambda (_) #f) (lambda ()
+       (and (object? profile) (profile-ir profile) #t)))
+   #t #f))
 (define-type ScannerProfileContract
   (yuanxu-predicate-contract 'gerbil-parser/scanner-profile profile-valid?))
 (def (compile-scanner-profile profile)

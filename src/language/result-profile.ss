@@ -13,18 +13,19 @@
                  recognition-child? recognition-child-field recognition-child-value
                  make-recognition-child recognition-source-offset recognition-source-token)
         (only-in ../runtime/funcs recognition-sequence-append))
-(export ResultProfile. ResultProfileContract defresult-profile compile-result-profile
+(export result-projection ResultProfile. ResultProfileContract defresult-profile compile-result-profile
         result-plan? result-plan-recipe result-plan-catalog result-plan-node result-plan-token
         result-plan-projection result-projection-build result-projection-parts-field result-projection-build-parts result-plan-bind-projections)
 (def ResultProfile. (.o nodes: '() tokens: '() scanner: #f projections: '()))
 (defstruct result-projection (owner kind captures operations arity executor direct-parts?) final: #t)
-(def (unique-symbols? values)
-  (and (list? values) (andmap symbol? values)
-       (let (seen (make-hash-table-eq))
-         (andmap (lambda (value)
-                   (and (not (hash-get seen value))
-                        (begin (hash-put! seen value #t) #t))) values))))
-(def (projection-catalog nodes tokens projections)
+(def (unique-symbols? items) => :boolean
+  (if (and (list? items) (andmap symbol? items)
+           (let (seen (make-hash-table-eq))
+             (andmap (lambda (value)
+                       (and (not (hash-get seen value))
+                            (begin (hash-put! seen value #t) #t))) items)))
+    #t #f))
+(def (projection-catalog (nodes : :list) (tokens : :list) projections)
   (unless (and (list? projections)
                (andmap (lambda (row) (and (list? row) (>= (length row) 3)
                                            (symbol? (car row)) (symbol? (cadr row)))) projections)
@@ -82,7 +83,7 @@
 ;;; Each capture is consumed once, in declaration order. Compilation resolves
 ;;; field and terminal membership and assigns fixed vector indexes; execution
 ;;; never searches an association list or flattens nested token sequences.
-(def (compile-projection! plan row)
+(def (compile-projection! (plan :~ result-plan?) (row : :pair))
   (let* ((id (car row)) (kind (cadr row)) (captures (caddr row)) (operations (cdddr row))
          (fields (hash-get (result-plan-node-index plan) kind)))
     (unless (and fields (list? captures)
@@ -119,7 +120,7 @@
                    (compile-projection-executor plan kind compiled)
                    (and (pair? compiled) (null? (cdr compiled))
                         (eq? (vector-ref (car compiled) 1) 'many)))))))
-(def (result-plan-projection plan id expected-captures)
+(def (result-plan-projection (plan :~ result-plan?) (id : :symbol) (expected-captures : :list))
   (let (projection (hash-get (result-plan-projection-index plan) id))
     (unless (and projection (equal? expected-captures (result-projection-captures projection)))
       (error "missing or incompatible result projection" id expected-captures))
@@ -142,7 +143,7 @@
             (result-projection-captures original) (result-projection-operations original)
             (result-projection-arity original) (cdr row) #f)))) bindings)
     bound))
-(def (compile-projection-executor plan kind operations)
+(def (compile-projection-executor (plan :~ result-plan?) (kind : :symbol) (operations : :list))
   ;; Static one-operation programs avoid VM dispatch and redundant catalog
   ;; checks. Capture bounds and source offsets are still checked on every call.
   (let (operation (and (pair? operations) (null? (cdr operations)) (car operations)))
@@ -202,7 +203,7 @@
                   (result-projection-kind projection)
                   (recognition-source-offset source start) (recognition-source-offset source end) parts) tokens))
       (result-projection-build projection source start end (vector (cons parts tokens))))))
-(def (interpret-result-projection projection source start end captures)
+(def (interpret-result-projection (projection : result-projection) source (start : :fixnum) (end : :fixnum) (captures : :vector))
   (let ((plan (result-projection-owner projection)) (children '()) (tokens '()))
     (def (emit! field value) (set! children (cons (make-recognition-child field value) children)))
     (for-each
@@ -238,20 +239,20 @@
                               (recognition-source-offset source start) (recognition-source-offset source end)
                               ;; Only emit! allocated this spine; captures retain their own lists.
                               (reverse! children)) tokens)))
-(def (profile-valid? profile)
-  (with-catch (lambda (_) #f) (lambda () (profile-plan profile) #t)))
+(def (profile-valid? profile) => :boolean
+  (if (with-catch (lambda (_) #f) (lambda () (profile-plan profile) #t)) #t #f))
 (define-type ResultProfileContract
   (yuanxu-predicate-contract 'gerbil-parser/result-profile profile-valid?))
 (def (compile-result-profile profile)
   (validate ResultProfileContract profile)
   (profile-plan profile))
-(def (result-plan-token plan token)
+(def (result-plan-token (plan :~ result-plan?) token)
   (unless (and (token? token) (exact-integer? (token-start token))
                (exact-integer? (token-end token)) (<= 0 (token-start token) (token-end token))
                (hash-get (result-plan-token-index plan) (token-kind token)))
     (error "undeclared result terminal" token))
   token)
-(def (result-plan-node plan kind start end children)
+(def (result-plan-node (plan :~ result-plan?) kind start end children)
   (let (fields (hash-get (result-plan-node-index plan) kind))
     (unless (and fields (exact-integer? start) (exact-integer? end) (<= 0 start end)
                  (list? children))

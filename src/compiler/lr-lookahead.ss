@@ -22,7 +22,7 @@
 (export build-states-via-lr0 build-states-via-canonical-lr1
         make-core-suffix-catalog)
 
-(def (trace-lookahead-phase phase count started trace?)
+(def (trace-lookahead-phase (phase : :symbol) (count : :fixnum) (started : :real) trace?)
   (when trace?
     (display "[gerbil-parser-lr] phase=")
     (display phase)
@@ -34,10 +34,7 @@
       (floor (* 1000.0 (- (##current-time-point) started)))))
     (force-output)))
 
-;; lookahead-mask->list
-;; : (-> Fixnum List)
-;; : (-> List Table Integer)
-(def (terminal-list->mask terminals terminal-index)
+(def (terminal-list->mask (terminals : :list) (terminal-index : :table))
   (foldl (lambda (terminal mask)
            (compiler-index-set-add
             mask (table-ref terminal-index terminal)))
@@ -46,14 +43,14 @@
 ;;; Completed FIRST/nullable facts for every valid suffix, including the
 ;; empty suffix at the completed core. Consumers select core or core+1;
 ;; padding remains zero/false. Marks were unwrapped by the symbol catalog.
-;; : (-> Vector lr-item-layout Vector Table Table Table (values Vector Vector))
-(def (make-core-suffix-catalog table layout core-symbols first nullable
-                              terminal-index)
+(def (make-core-suffix-catalog (table : :vector) layout (core-symbols : :vector)
+                               (first : :table) (nullable : :table)
+                               (terminal-index : :table))
   (let* ((size (core-item-count layout))
          (first-masks (make-vector size 0))
          (nullable-suffixes (make-vector size #f))
          (nonterminal-masks (make-table test: eq?)))
-    (def (first-mask name)
+    (def (first-mask (name : :symbol))
       (let (known (table-ref nonterminal-masks name #f))
         (or known
             (let (mask (terminal-list->mask (table-ref first name '()) terminal-index))
@@ -84,8 +81,7 @@
 
 ;; Assign every admitted (state, core-item) pair one dense node id.  The fixed
 ;; point and immutable graph construction both use these contiguous slices.
-;; : (-> Vector Fixnum (values Vector Vector Fixnum))
-(def (index-lr0-items states state-count)
+(def (index-lr0-items (states : :vector) (state-count : :fixnum))
   (let ((offsets (make-vector (+ state-count 1) 0))
         (node-count 0))
     (let count-states ((state 0))
@@ -110,7 +106,7 @@
 
 ;; State item rows are sorted contiguous slices. Binary search locates a node
 ;; without allocating or hashing a packed (state, item) key.
-(def (lookahead-node-index offsets node-items state item)
+(def (lookahead-node-index (offsets : :vector) (node-items : :vector) (state : :fixnum) (item : :fixnum))
   (let search ((low (vector-ref offsets state))
                (high (vector-ref offsets (+ state 1))))
     (if (= low high)
@@ -125,8 +121,8 @@
 ;; Resolve the immutable propagation graph through sorted state item slices.
 ;; Fixed-point updates then touch vectors only.
 (def (make-lookahead-propagation-graph
-      state-transitions productions-by-lhs core-symbols layout
-      node-items offsets)
+      (state-transitions : :vector) (productions-by-lhs : :table) (core-symbols : :vector) layout
+      (node-items : :vector) (offsets : :vector))
   (let* ((node-count (vector-length node-items))
          (closure-targets (make-vector node-count '()))
          (shift-targets (make-vector node-count #f))
@@ -196,12 +192,10 @@
 
 ;;; Propagates terminal masks to a fixed point over the interned LR(0) graph.
 ;;; Dense vectors own both graph identity and fixed-point mutable state.
-;; propagate-lalr-lookaheads
-;; : (-> Vector Vector Fixnum Table Vector Vector Table Table Vector Table Pair List)
-(def (propagate-lalr-lookaheads states state-transitions state-count
-                                productions-by-lhs table core-symbols
-                                suffix-first-masks nullable-suffixes
-                                terminal-index layout)
+(def (propagate-lalr-lookaheads (states : :vector) (state-transitions : :vector) (state-count : :fixnum)
+                                (productions-by-lhs : :table) (table : :vector) (core-symbols : :vector)
+                                (suffix-first-masks : :vector) (nullable-suffixes : :vector)
+                                (terminal-index : :table) layout)
   (let* ((queue (stdq-make-Queue))
          (processed-count 0)
          (started (##current-time-point))
@@ -218,7 +212,7 @@
              (pending (make-vector node-count 0))
              (queued (make-vector node-count #f))
              (activated (make-vector node-count #f)))
-        (def (enqueue-mask! node evidence)
+        (def (enqueue-mask! (node : :fixnum) (evidence : :integer))
           (let* ((known (vector-ref lookaheads node))
                  (novel
                   (compiler-index-set-difference evidence known)))
@@ -274,9 +268,7 @@
         (values lookaheads offsets processed-count))))))
 
 ;;; Materializes LALR state identity and lookahead evidence in one transaction.
-;; build-states-via-lr0
-;; : (-> List Vector Table Table List)
-(def (build-states-via-lr0 productions table first nullable)
+(def (build-states-via-lr0 (productions : :list) (table : :vector) (first : :table) (nullable : :table))
   (let-values (((terminal-values terminal-index)
                 (production-terminal-catalog productions)))
     (let* ((layout (make-item-layout table terminal-values))
@@ -321,7 +313,8 @@
 ;;; FIRST(tail) and the incoming follow mask until stable. State identity
 ;;; includes those masks, so contexts that LALR merges remain distinguishable.
 ;;; The representation deliberately matches build-states-via-lr0's result.
-(def (build-states-via-canonical-lr1 productions table first nullable
+(def (build-states-via-canonical-lr1 (productions : :list) (table : :vector)
+                                     (first : :table) (nullable : :table)
                                      (state-limit #f))
   (call-with-current-continuation
    (lambda (abort)
@@ -338,10 +331,10 @@
       (let-values (((suffix-first-masks nullable-suffixes)
                     (make-core-suffix-catalog
                      table layout core-symbols first nullable terminal-index)))
-        (def (canonical-closure kernels)
+        (def (canonical-closure (kernels : :list))
           (let ((cores (list->ExtensibleVector '()))
                 (pending (stdq-make-Queue)))
-            (def (admit! core mask)
+            (def (admit! (core : :fixnum) (mask : :integer))
               (let* ((old (vector-ref closure-masks core))
                      (next (compiler-index-set-union old mask)))
                 (unless (= old next)
@@ -379,7 +372,7 @@
                             (cons core mask)))
                         (vector->list (ExtensibleVector->vector cores)))))
               result)))
-        (def (intern! state)
+        (def (intern! (state : :list))
           (let (existing (table-ref state-index state #f))
             (if existing
               (values existing #f)

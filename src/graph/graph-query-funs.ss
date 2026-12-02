@@ -19,20 +19,21 @@
             (predicate record)))
      (.ref view 'records))))
 
-(def (graph-query-lineage? context ancestor descendant)
+(def (graph-query-lineage? context ancestor descendant) => :boolean
   (let* ((ancestor (validate (.ref context 'id-type) ancestor))
          (descendant (validate (.ref context 'id-type) descendant))
          (view (graph-query-context-view context))
          (by-id (graph-query-context-index context))
          (parent-of (.ref view 'parent-of)))
-    (let loop ((id descendant) (remaining (graph-query-context-count context)))
-      (and (> remaining 0)
-           (let (record (hash-get by-id id))
-             (and record
-                  (let (parent (parent-of record))
-                    (and parent
-                         (or (equal? parent ancestor)
-                             (loop parent (- remaining 1)))))))))))
+    (if (let loop ((id descendant) (remaining (graph-query-context-count context)))
+          (and (> remaining 0)
+               (let (record (hash-get by-id id))
+                 (and record
+                      (let (parent (parent-of record))
+                        (and parent
+                             (or (equal? parent ancestor)
+                                 (loop parent (- remaining 1)))))))))
+      #t #f)))
 
 (def (graph-query-select context kind scope-id relation targets predicate)
   (unless (memq relation '(any at child-of descendant-of))

@@ -15,7 +15,7 @@
                  lexical-dispatch lexical-dispatch/ranked)
         (only-in ./lexical-lexer generated-lexer current-lexical-plan-sharing-enabled?)
         (only-in ./scan make-ranked-lexical-scanner-factory))
-(export call-with-parser-machine-source
+(export parser-machine call-with-parser-machine-source
         parser-machine-for-current-semantic-backend
         current-lexical-plan-sharing-enabled? parser-machine-prepare-lexer
         parser-machine-with-ranked-scanner parser-machine-with-lr-action-selector
@@ -59,12 +59,12 @@
 
 ;;; The machine caches the exact instruction object in its canonical owner.
 ;;; Both fields reference the same object; parser hot paths retain a native accessor.
-(def (parser-machine-contextual-ir machine)
+(def (parser-machine-contextual-ir (machine : parser-machine))
   (contextual-ir-copy (parser-machine-owned-program machine)))
 
 ;;; A captured session owns the selected runtime together with its parser machine.
 ;;; This preserves the exact runtime identity required by certified fragment reuse.
-(def (parser-machine-for-current-semantic-backend machine)
+(def (parser-machine-for-current-semantic-backend (machine : parser-machine)) => parser-machine
   (let (runtime (lr-runtime-for-current-semantic-backend (parser-machine-runtime machine)))
     (if (eq? runtime (parser-machine-runtime machine)) machine
       (make-parser-machine
@@ -78,16 +78,16 @@
        (parser-machine-lexer-factory machine) (parser-machine-source-plan machine)
        (parser-machine-owned-program machine)))))
 
-(def (call-with-parser-machine-source machine source thunk)
+(def (call-with-parser-machine-source (machine : parser-machine) source (thunk : :procedure))
  (call-with-lexical-source (parser-machine-source-plan machine) source thunk))
 
-(def (parser-machine-prepare-lexer machine)
+(def (parser-machine-prepare-lexer (machine : parser-machine))
   ((parser-machine-lexer-factory machine)))
 
 ;;; Rebuild the same checked lexical declarations and mode catalog with an
 ;;; alternate ranked lexical core. Keep IR/runtime/source ownership together;
 ;;; generated source backends must not bypass the substituted lexical plan.
-(def (parser-machine-with-ranked-scanner machine scanner-factory)
+(def (parser-machine-with-ranked-scanner machine scanner-factory) => parser-machine
   (unless (and (parser-machine? machine) (procedure? scanner-factory))
     (error "ranked scanner substitution requires a machine and factory"))
   (let (factory (parser-machine-lexer-factory machine))
@@ -100,7 +100,7 @@
        (parser-machine-source-plan machine)
        (parser-machine-owned-program machine)))))
 
-(def (parser-machine-with-lr-action-selector machine factory)
+(def (parser-machine-with-lr-action-selector machine factory) => parser-machine
   (unless (parser-machine? machine) (error "LR selector substitution requires a parser machine"))
   (let (runtime (lr-runtime-with-action-selector (parser-machine-runtime machine) factory))
     (make-parser-machine
@@ -112,16 +112,18 @@
      (parser-machine-lexer-factory machine) (parser-machine-source-plan machine)
      (parser-machine-owned-program machine))))
 
-(def (parser-machine-lexical-modes-compatible? machine old-mode new-mode (first-character #f))
-  (or (= old-mode new-mode)
-      (let (plans (parser-machine-lexical-plans machine))
-        (eq? (vector-ref plans old-mode) (vector-ref plans new-mode)))
-      (and first-character (< (char->integer first-character) 128)
-           (let* ((certificates (force (parser-machine-lexical-certificates machine)))
-                  (class (vector-ref (vector-ref certificates 0) (char->integer first-character)))
-                  (modes (vector-ref certificates 1)))
-             (eq? (vector-ref (vector-ref modes old-mode) class)
-                  (vector-ref (vector-ref modes new-mode) class))))))
+(def (parser-machine-lexical-modes-compatible? (machine : parser-machine) (old-mode : :fixnum)
+                                               (new-mode : :fixnum) (first-character #f)) => :boolean
+  (if (or (= old-mode new-mode)
+          (let (plans (parser-machine-lexical-plans machine))
+            (eq? (vector-ref plans old-mode) (vector-ref plans new-mode)))
+          (and first-character (< (char->integer first-character) 128)
+               (let* ((certificates (force (parser-machine-lexical-certificates machine)))
+                      (class (vector-ref (vector-ref certificates 0) (char->integer first-character)))
+                      (modes (vector-ref certificates 1)))
+                 (eq? (vector-ref (vector-ref modes old-mode) class)
+                      (vector-ref (vector-ref modes new-mode) class)))))
+    #t #f))
 
 ;;; A generated driver produces recognition values, independently of the
 ;;; optional prepared event executor. It is admitted only for the Parser IR whose digest

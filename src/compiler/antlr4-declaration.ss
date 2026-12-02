@@ -128,7 +128,7 @@
     (_ (raise-syntax-error #f "invalid ANTLR4 language declaration" stx))))
   )
 
-(def (expand-antlr4-vocabulary stx literal-tags compile-entry expand-text-lexical-rows)
+(def (expand-antlr4-vocabulary stx literal-tags compile-entry (expand-text-lexical-rows : :procedure))
   (with-syntax ((compile-antlr4-language compile-entry))
     (syntax-case stx ()
     ((_ prefix

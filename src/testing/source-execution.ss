@@ -12,11 +12,12 @@
 
 ;;; A Gambit primitive need not have an expander binding. The primitive slot
 ;;; is distinct from an ambient global value; a ## spelling alone proves nothing.
-(def (source-reference-resolved? id)
-  (or (resolve-identifier id)
-      (let (name (stx-e id))
-        (and (symbol? name) (string-prefix? "##" (symbol->string name))
-             (procedure? (##global-var-primitive-ref (##make-global-var name)))))))
+(def (source-reference-resolved? id) => :boolean
+  (if (or (resolve-identifier id)
+          (let (name (stx-e id))
+            (and (symbol? name) (string-prefix? "##" (symbol->string name))
+                 (procedure? (##global-var-primitive-ref (##make-global-var name))))))
+    #t #f))
 
 (def (source-dependency-reference% self stx)
   (ast-case stx ()

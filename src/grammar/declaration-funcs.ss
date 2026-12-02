@@ -3,8 +3,10 @@
 ;;; never become the semantic owner of grammar composition or behavior.
 
 (import (only-in ./declaration-objects
+                 grammar-role?
                  grammar-role-name
                  grammar-role-ref
+                 grammar?
                  grammar-schema
                  grammar-name
                  grammar-parents
@@ -12,8 +14,7 @@
                  grammar-composition))
 (export grammar-role->alist grammar->alist)
 
-;; : (-> GrammarRole Alist)
-(def (grammar-role->alist role)
+(def (grammar-role->alist (role :~ grammar-role?))
   (list
    (cons 'kind (grammar-role-ref role 'kind))
    (cons 'name (grammar-role-name role))
@@ -27,8 +28,7 @@
    (cons 'recoveries (grammar-role-ref role 'recoveries))
    (cons 'flow (grammar-role-ref role 'flow))))
 
-;; : (-> Grammar Alist)
-(def (grammar->alist grammar)
+(def (grammar->alist (grammar :~ grammar?))
   (list
    (cons 'schema (grammar-schema grammar))
    (cons 'name (grammar-name grammar))

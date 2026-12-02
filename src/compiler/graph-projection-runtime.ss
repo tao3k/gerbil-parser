@@ -23,7 +23,7 @@
     (unless (null? kinds)
       (hash-put! indices (caar kinds) (cons ordinal (cadar kinds)))
       (index (cdr kinds) (+ ordinal 1))))
-  (def (resolve name category)
+  (def (resolve (name : :symbol) (category : :symbol))
     (let (entry (hash-get indices name))
       (unless entry (error "unknown graph projection syntax kind" name category))
       (unless (eq? (cdr entry) category)
@@ -44,7 +44,7 @@
                      (graph-node-fields node))))
         (graph-projection-nodes projection))))
 
-(def (projection-fingerprint grammar-digest nodes)
+(def (projection-fingerprint (grammar-digest : :string) (nodes : :list))
   (sha256-text
    (call-with-output-string
     (lambda (port)
@@ -114,7 +114,7 @@
         nodes)
        (display "    ],\n};\n" port)))))
 
-(def (generate-graph-projection-runtime-module output-path language-grammar projection)
+(def (generate-graph-projection-runtime-module (output-path : :string) language-grammar projection)
   (let (source (graph-projection-runtime-source language-grammar projection))
     (call-with-output-file output-path
       (lambda (port) (display source port)))))

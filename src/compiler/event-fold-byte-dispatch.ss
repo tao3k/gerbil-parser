@@ -9,7 +9,7 @@
 ;; each original transition once, guarded by the frame-local classification.
 ;; No successful suffix/state match follows from a positive classification.
 ;; Frames, loops and helper handoffs remain opaque boundaries.
-(def (fold-line-negative-region forms)
+(def (fold-line-negative-region (forms : :list))
   (def prefixes '())
   (def (necessary predicate)
     (cond
@@ -40,7 +40,7 @@
        (let (alternatives (map necessary (cdr predicate)))
          (and (every list? alternatives) (foldr append '() alternatives))))
       (else #f)))
-  (def (walk body)
+  (def (walk (body : :list))
     (with-list-builder (emit)
       (for-each
        (lambda (form)
@@ -64,9 +64,9 @@
 ;; per independent state machine. Descend only through decisions and lexical
 ;; joins: source frames/helpers/nested iterations stay in their owners.
 ;; A mismatch bypasses total guard reads, never queries/errors/effects.
-(def (fold-byte-regions forms cursor)
-  (def (cofactor byte)
-    (def (walk body)
+(def (fold-byte-regions (forms : :list) cursor)
+  (def (cofactor (byte : :fixnum))
+    (def (walk (body : :list))
      (with-list-builder (emit)
       (for-each
        (lambda (form)
@@ -130,19 +130,20 @@
            (delete-duplicates/hash (foldr append '() alternatives) from-end?: #t))))
    (else #f)))
 
-(def (necessary-test members cursor)
+(def (necessary-test (members : :list) cursor)
   `(line-bytes-any-in? (line-index ,cursor) (line-step (line-index ,cursor)) ,members))
 
 ;; A validated loop byte can reject an entire state-dependent decision before
 ;; reading its slots. Only total prefixes can move behind the byte guard;
 ;; opaque operations, queries and range errors remain in their original order.
 (def (fold-byte-prefilter predicate cursor)
-  (def (byte-test? value)
-    (and (pair? value)
-         (or (byte-leaf? value cursor)
-             (and (eq? (car value) 'line-bytes-any-in?)
-                  (equal? (cadr value) (list 'line-index cursor))
-                  (equal? (caddr value) (list 'line-step (cadr value)))))))
+  (def (byte-test? value) => :boolean
+    (if (and (pair? value)
+             (or (byte-leaf? value cursor)
+                 (and (eq? (car value) 'line-bytes-any-in?)
+                      (equal? (cadr value) (list 'line-index cursor))
+                      (equal? (caddr value) (list 'line-step (cadr value))))))
+      #t #f))
   (cond
    ((and (pair? predicate) (eq? (car predicate) 'or))
     (let (members (fold-necessary-bytes predicate cursor))
@@ -164,9 +165,10 @@
                ((null? (vector-ref (fold-expression-analysis (car rest)) 2))
                 (loop (cdr rest) (cons (car rest) before)))
                (else #f)))))))
-(def (byte-leaf? predicate cursor)
-  (and (pair? predicate) (eq? (car predicate) 'line-byte-equal?)
-       (equal? (cadr predicate) (list 'line-index cursor))))
+(def (byte-leaf? predicate cursor) => :boolean
+  (if (and (pair? predicate) (eq? (car predicate) 'line-byte-equal?)
+           (equal? (cadr predicate) (list 'line-index cursor)))
+    #t #f))
 (def (guard predicate cursor)
   (cond ((byte-leaf? predicate cursor) (cons (caddr predicate) '(bool #t)))
         ((and (pair? predicate) (eq? (car predicate) 'and))
@@ -182,7 +184,7 @@
                  (else #f))))
         (else #f)))
 (def (fold-byte-dispatch form cursor)
-  (def (finish entries fallback)
+  (def (finish (entries : :list) (fallback : :list))
     (let ((bytes (delete-duplicates/hash (map car entries) from-end?: #t)))
       ;; A singleton keeps its original branch, not an extra dispatch layer.
       (and (> (length bytes) 1)

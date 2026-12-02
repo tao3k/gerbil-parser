@@ -32,6 +32,7 @@ env:
   GERBIL_LOADPATH: ${{ github.workspace }}/.gerbil/lib:${{ github.workspace }}/..
   GERBIL_RELEASE_ROOT: ${{ github.workspace }}/.ci/gerbil-release/${{ inputs.gerbil-label }}
   GERBIL_COMPILER_SHA256: ${{ inputs.release-sha256 }}
+  CORCXXFLAGS_GAMBUILD: -pipe -foptimize-sibling-calls -D___SINGLE_HOST_LIMIT=512
 # Bounded commands run inside gerbil env already. Child processes inherit its
 # package bin PATH; invoke declared products directly without another tool hop.
 jobs:

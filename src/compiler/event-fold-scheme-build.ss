@@ -3,7 +3,7 @@
 (import (only-in :gerbil/compiler compile-module))
 (export compile-event-fold-scheme-units)
 
-(def (compile-event-fold-scheme-units directory names)
+(def (compile-event-fold-scheme-units (directory : :string) (names : :list))
   ;; The engine emits names in dependency order. Retain native SSI/SSXI and
   ;; static Scheme inputs, without compiling unused dynamic loading objects.
   (for-each

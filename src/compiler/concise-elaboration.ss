@@ -10,19 +10,20 @@
                  make-language-declaration expand-language-declaration-syntax))
 (export elaborate-concise-declaration)
 
-(def (elaborate-concise-declaration stx author-syntax expand-lexical-rows
-                                    compile-parser bind-grammar-ir assembly-binding
+(def (elaborate-concise-declaration stx author-syntax (expand-lexical-rows : :procedure)
+                                    (compile-parser : :procedure) (bind-grammar-ir : :procedure) assembly-binding
                                     descriptor-binding begin-entry define-entry
                                     prefix-stx root-stx lexical-stx rules-stx options-stx
                                     identity-stx extras-stx keywords-stx recoveries-stx
                                     conflicts-stx case-stx)
-  (def (syntax-failure-at message offending)
+  (def (syntax-failure-at (message : :string) offending)
     (raise-syntax-error #f message offending author-syntax))
-  (def (syntax-failure message) (syntax-failure-at message stx))
-  (def (require condition message)
+  (def (syntax-failure (message : :string)) (syntax-failure-at message stx))
+  (def (require condition (message : :string))
     (unless condition (syntax-failure message)))
   (def (unique values)
-    (delete-duplicates/hash values))
+    (using ((values : :list))
+      (delete-duplicates/hash values)))
   ;; These associations live only during this declaration's expansion. Pair
   ;; identity distinguishes equal expressions at different author occurrences.
   (def expression-sources (make-table test: eq?))
@@ -107,12 +108,12 @@
                "unknown concise language option")
       (require (= (length options) (length (unique (map car options))))
                "duplicate concise language option")
-      (def (published-catalog inferred-kinds inferred-terminals)
+      (def (published-catalog (inferred-kinds : :list) (inferred-terminals : :list))
         (with-catch (lambda (condition) (syntax-failure (error-message condition)))
           (lambda ()
             (project-language-catalog inferred-kinds inferred-terminals
                                       (assq 'catalog options)))))
-      (def (record-node! kind fields)
+      (def (record-node! kind (fields : :list))
         (require (symbol? kind)
                  "concise node kind must be an identifier")
         (let (current (assq kind node-rows))
@@ -124,8 +125,8 @@
       ;; Field inference consumes only fully validated, normalized rules.
       ;; Transparent references retain recursive field propagation; named
       ;; nodes stop it, and visited names bound traversal of recursive helpers.
-      (def (surface-fields/seen expression rules seen)
-        (def (rule-fields name)
+      (def (surface-fields/seen (expression : :pair) (rules : :list) (seen : :list))
+        (def (rule-fields (name : :symbol))
           (if (memq name seen) '()
             (let (row (assq name rules))
               (if row
@@ -146,9 +147,9 @@
                   (map (lambda (child) (surface-fields/seen child rules seen))
                        (cdr expression))))
           (else '())))
-      (def (surface-fields expression rules)
+      (def (surface-fields (expression : :pair) (rules : :list))
         (surface-fields/seen expression rules '()))
-      (def (collect-node-fields! expression rules)
+      (def (collect-node-fields! (expression : :pair) (rules : :list))
         (case (car expression)
           ((alias)
            ;; Match the prior normalizer's postorder node registration.
@@ -172,13 +173,13 @@
       (def (surface-expression expression source)
         (def blame (table-ref expression-sources expression source))
         (def operands (table-ref expression-operands expression #f))
-        (def (operand-source index)
+        (def (operand-source (index : :fixnum))
           (if operands (list-ref operands index) blame))
-        (def (syntax-failure message)
+        (def (syntax-failure (message : :string))
           (raise-syntax-error #f message blame stx))
-        (def (require-at condition message offending)
+        (def (require-at condition (message : :string) offending)
           (unless condition (raise-syntax-error #f message offending stx)))
-        (def (require condition message)
+        (def (require condition (message : :string))
           (require-at condition message blame))
         (cond
          ((string? expression)

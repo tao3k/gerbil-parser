@@ -9,14 +9,15 @@
         (only-in ./rust-runtime language-rust-runtime-module-source))
 (export RustRuntimeStrategy. RustRuntimeStrategyContract make-rust-runtime-strategy)
 
-(def (runtime-strategy-shape? candidate)
-  (and (build-strategy-common-shape? candidate)
-       (eq? (.ref candidate 'provider) +rust-runtime-provider+)
-       (not (language-grammar-parser-policy (.ref candidate 'descriptor)))))
+(def (runtime-strategy-shape? candidate) => :boolean
+  (if (and (build-strategy-common-shape? candidate)
+           (eq? (.ref candidate 'provider) +rust-runtime-provider+)
+           (not (language-grammar-parser-policy (.ref candidate 'descriptor))))
+    #t #f))
 (define-type RustRuntimeStrategyContract
   (yuanxu-predicate-contract 'gerbil-parser/rust-runtime-strategy runtime-strategy-shape?))
 
-(def (emit-runtime-strategy strategy port)
+(def (emit-runtime-strategy strategy (port : :port))
   ;; Existing producer retains portable Scanner IR and parser policy gates.
   (let (source (language-rust-runtime-module-source (.ref strategy 'descriptor)))
     (write-string source port)))

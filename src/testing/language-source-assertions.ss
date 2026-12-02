@@ -19,7 +19,7 @@
   (validate LanguageLoaderContract loader)
   loader)
 
-(def (checked-language-source loader source accepted?)
+(def (checked-language-source loader source (accepted? : :boolean))
   (unless (and (equal? (language-parser-entry-ref loader 'schema)
                       +language-parser-entry-schema+) (string? source))
     (error "language test requires an admitted loader and string source" source))
@@ -30,7 +30,7 @@
     (check (parse-artifact-ref artifact 'sourceDigest) => (sha256-text source))
     artifact))
 
-(def (artifact-field-names artifact kind)
+(def (artifact-field-names (artifact : :list) (kind : :symbol))
   (let loop ((pending (list (parse-artifact->cst artifact))) (names '()))
     (if (null? pending) names
       (let (value (car pending))
@@ -47,7 +47,7 @@
     (error "language test source collection must be nonempty strings" sources))
   sources)
 
-(def (artifact-node-kinds artifact)
+(def (artifact-node-kinds (artifact : :list))
   (map (lambda (event) (vector-ref event 2))
        (filter (lambda (event) (eq? (event-kind event) 'start-node))
                (parse-artifact-events artifact))))
@@ -65,30 +65,31 @@
 
 ;;; Child rows select the declared node kinds through transparent fields, then
 ;;; require exact count/order. Other direct node kinds are not selected.
-(def (cst-node-matches? value pattern)
-  (and (syntax-node? value) (eq? (syntax-node-kind value) (cadr pattern))
-       (andmap
-        (lambda (condition)
-          (case (car condition)
-            ((lexemes) (andmap (lambda (text) (member text (cst-lexemes value))) (cdr condition)))
-            ((children)
-             (let* ((patterns (cdr condition)) (kinds (map cadr patterns))
-                    (selected (filter (lambda (child) (memq (syntax-node-kind child) kinds))
-                                      (apply append (map cst-direct-nodes (syntax-node-children value))))))
-               (and (= (length selected) (length patterns))
-                    (andmap values (map cst-node-matches? selected patterns)))))
-            (else (error "unknown CST test condition" condition))))
-        (cddr pattern))))
+(def (cst-node-matches? value (pattern : :list)) => :boolean
+  (if (and (syntax-node? value) (eq? (syntax-node-kind value) (cadr pattern))
+           (andmap
+            (lambda (condition)
+              (case (car condition)
+                ((lexemes) (andmap (lambda (text) (member text (cst-lexemes value))) (cdr condition)))
+                ((children)
+                 (let* ((patterns (cdr condition)) (kinds (map cadr patterns))
+                        (selected (filter (lambda (child) (memq (syntax-node-kind child) kinds))
+                                          (apply append (map cst-direct-nodes (syntax-node-children value))))))
+                   (and (= (length selected) (length patterns))
+                        (andmap values (map cst-node-matches? selected patterns)))))
+                (else (error "unknown CST test condition" condition))))
+            (cddr pattern)))
+    #t #f))
 
-(def (artifact-subtree-matches? artifact pattern)
+(def (artifact-subtree-matches? (artifact : :list) (pattern : :list)) => :boolean
   (def (visit value)
     (cond ((syntax-node? value)
            (or (cst-node-matches? value pattern) (ormap visit (syntax-node-children value))))
           ((syntax-field? value) (ormap visit (syntax-field-children value)))
           (else #f)))
-  (and (visit (parse-artifact->cst artifact)) #t))
+  (if (visit (parse-artifact->cst artifact)) #t #f))
 
-(def (artifact-field-counts artifact kind field)
+(def (artifact-field-counts (artifact : :list) (kind : :symbol) (field : :symbol))
   (let loop ((pending (list (parse-artifact->cst artifact))) (counts '()))
     (if (null? pending) (reverse counts)
       (let (value (car pending))

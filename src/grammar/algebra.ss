@@ -14,65 +14,57 @@
 
 ;; Shared constructor arity and scalar metadata checks. Children are checked by
 ;; grammar-expression? or by the source-aware compiler traversal, not here.
-;; : (-> Datum Boolean)
-(def (grammar-expression-header? value)
-  (and (__AST-list? value)
-       (pair? value)
-       (case (car value)
-         ((empty) (null? (cdr value)))
-         ((layout-end)
-          (every (lambda (boundary)
-                   (and (string? boundary) (positive? (string-length boundary))))
-                 (cdr value)))
-         ((literal layout-start layout-next)
-          (and (= (length value) 2)
-               (string? (cadr value))
-               (positive? (string-length (cadr value)))))
-         ((token reference)
-          (and (= (length value) 2) (symbol? (cadr value))))
-         ((sequence choice) (pair? (cdr value)))
-         ((optional repeat repeat1) (= (length value) 2))
-         ((field alias)
-          (and (= (length value) 3) (symbol? (cadr value))))
-         ((precedence)
-          (and (= (length value) 4)
-               (memq (cadr value) '(none left right dynamic))
-               (integer? (caddr value))))
-         (else #f))))
+(def (grammar-expression-header? value) => :boolean
+  (if (and (__AST-list? value)
+           (pair? value)
+           (case (car value)
+             ((empty) (null? (cdr value)))
+             ((layout-end)
+              (every (lambda (boundary)
+                       (and (string? boundary) (positive? (string-length boundary))))
+                     (cdr value)))
+             ((literal layout-start layout-next)
+              (and (= (length value) 2)
+                   (string? (cadr value))
+                   (positive? (string-length (cadr value)))))
+             ((token reference)
+              (and (= (length value) 2) (symbol? (cadr value))))
+             ((sequence choice) (pair? (cdr value)))
+             ((optional repeat repeat1) (= (length value) 2))
+             ((field alias)
+              (and (= (length value) 3) (symbol? (cadr value))))
+             ((precedence)
+              (and (= (length value) 4)
+                   (memq (cadr value) '(none left right dynamic))
+                   (integer? (caddr value))))
+             (else #f)))
+    #t #f))
 
-;; grammar-expression?
-;; : (-> Datum Boolean)
-(def (grammar-expression? value)
-  (and (grammar-expression-header? value)
-       (case (car value)
-         ((sequence choice) (grammar-expressions? (cdr value)))
-         ((optional repeat repeat1) (grammar-expression? (cadr value)))
-         ((field alias) (grammar-expression? (caddr value)))
-         ((precedence) (grammar-expression? (cadddr value)))
-         (else #t))))
+(def (grammar-expression? value) => :boolean
+  (if (and (grammar-expression-header? value)
+           (case (car value)
+             ((sequence choice) (grammar-expressions? (cdr value)))
+             ((optional repeat repeat1) (grammar-expression? (cadr value)))
+             ((field alias) (grammar-expression? (caddr value)))
+             ((precedence) (grammar-expression? (cadddr value)))
+             (else #t)))
+    #t #f))
 
-;; grammar-expressions?
-;; : (-> List Boolean)
-(def (grammar-expressions? expressions)
-  (let loop ((rest expressions))
-    (or (null? rest)
-        (and (grammar-expression? (car rest))
-             (loop (cdr rest))))))
+(def (grammar-expressions? expressions) => :boolean
+  (if (let loop ((rest expressions))
+        (or (null? rest)
+            (and (grammar-expression? (car rest))
+                 (loop (cdr rest)))))
+    #t #f))
 
-;; require-expression
-;; : (-> Datum Symbol List)
-(def (require-expression expression owner)
+(def (require-expression expression (owner : :symbol))
   (unless (grammar-expression? expression)
     (error "invalid grammar expression" owner expression))
   expression)
 
-;; grammar-empty
-;; : (-> List)
-(def (grammar-empty)
+(def (grammar-empty) => :pair
   '(empty))
 
-;; grammar-literal
-;; : (-> String List)
 (def (grammar-literal value)
   (unless (and (string? value) (positive? (string-length value)))
     (error "grammar literal must be a non-empty string" value))
@@ -88,71 +80,51 @@
   (let (expression (cons 'layout-end boundaries))
     (require-expression expression 'layout-end)))
 
-;; grammar-token
-;; : (-> Symbol List)
 (def (grammar-token name)
   (unless (symbol? name)
     (error "grammar token reference must be a symbol" name))
   (list 'token name))
 
-;; grammar-reference
-;; : (-> Symbol List)
 (def (grammar-reference name)
   (unless (symbol? name)
     (error "grammar rule reference must be a symbol" name))
   (list 'reference name))
 
-;; grammar-sequence
-;; : (-> List List)
 (def (grammar-sequence expressions)
   (unless (and (pair? expressions) (grammar-expressions? expressions))
     (error "grammar sequence requires one or more expressions" expressions))
   (cons 'sequence expressions))
 
-;; grammar-choice
-;; : (-> List List)
 (def (grammar-choice expressions)
   (unless (and (pair? expressions) (grammar-expressions? expressions))
     (error "grammar choice requires one or more expressions" expressions))
   (cons 'choice expressions))
 
-;; grammar-optional
-;; : (-> List List)
 (def (grammar-optional expression)
   (list 'optional (require-expression expression 'optional)))
 
-;; grammar-repeat
-;; : (-> List List)
 (def (grammar-repeat expression)
   (require-expression expression 'repeat)
   (when (grammar-expression-nullable? expression)
     (error "grammar repeat operand must consume input" expression))
   (list 'repeat expression))
 
-;; grammar-repeat1
-;; : (-> List List)
 (def (grammar-repeat1 expression)
   (require-expression expression 'repeat1)
   (when (grammar-expression-nullable? expression)
     (error "grammar repeat1 operand must consume input" expression))
   (list 'repeat1 expression))
 
-;; grammar-field
-;; : (-> Symbol List List)
 (def (grammar-field name expression)
   (unless (symbol? name)
     (error "grammar field name must be a symbol" name))
   (list 'field name (require-expression expression 'field)))
 
-;; grammar-alias
-;; : (-> Symbol List List)
 (def (grammar-alias name expression)
   (unless (symbol? name)
     (error "grammar alias must be a symbol" name))
   (list 'alias name (require-expression expression 'alias)))
 
-;; grammar-precedence
-;; : (-> Symbol Integer List List)
 (def (grammar-precedence direction rank expression)
   (unless (memq direction '(none left right dynamic))
     (error "unknown grammar precedence direction" direction))
@@ -216,13 +188,10 @@
   ((_ (prec dynamic rank expression))
    (grammar-precedence 'dynamic rank (grammar-expression expression))))
 
-;; grammar-expression-kind
-;; : (-> List Symbol)
 (def (grammar-expression-kind expression)
   (car (require-expression expression 'kind)))
 
 ;; grammar-expression-nullable?
-;;   : (-> List Boolean)
 ;;   | doc m%
 ;;       `grammar-expression-nullable?` decides whether an expression accepts empty input.
 ;;
@@ -233,28 +202,28 @@
 ;;       ;; => #t
 ;;       ```
 ;;     %
-(def (grammar-expression-nullable? expression)
+(def (grammar-expression-nullable? expression) => :boolean
   (require-expression expression 'nullable)
   (case (car expression)
     ((empty layout-end optional repeat) #t)
     ((sequence)
-     (let loop ((rest (cdr expression)))
-       (or (null? rest)
-           (and (grammar-expression-nullable? (car rest))
-                (loop (cdr rest))))))
+     (if (let loop ((rest (cdr expression)))
+           (or (null? rest)
+               (and (grammar-expression-nullable? (car rest))
+                    (loop (cdr rest)))))
+       #t #f))
     ((choice)
-     (let loop ((rest (cdr expression)))
-       (and (pair? rest)
-            (or (grammar-expression-nullable? (car rest))
-                (loop (cdr rest))))))
+     (if (let loop ((rest (cdr expression)))
+           (and (pair? rest)
+                (or (grammar-expression-nullable? (car rest))
+                    (loop (cdr rest)))))
+       #t #f))
     ((field alias) (grammar-expression-nullable? (caddr expression)))
     ((precedence) (grammar-expression-nullable? (cadddr expression)))
     ((repeat1) (grammar-expression-nullable? (cadr expression)))
     (else #f)))
 
-;; grammar-expression-collect
-;; : (-> List Symbol List)
-(def (grammar-expression-collect expression wanted)
+(def (grammar-expression-collect expression (wanted : :symbol))
   (require-expression expression 'collect)
   (case (car expression)
     ((reference token)
@@ -277,17 +246,11 @@
      (grammar-expression-collect (cadddr expression) wanted))
     (else '())))
 
-;; grammar-expression-references
-;; : (-> List List)
 (def (grammar-expression-references expression)
   (grammar-expression-collect expression 'reference))
 
-;; grammar-expression-fields
-;; : (-> List List)
 (def (grammar-expression-fields expression)
   (grammar-expression-collect expression 'field))
 
-;; grammar-expression-terminals
-;; : (-> List List)
 (def (grammar-expression-terminals expression)
   (grammar-expression-collect expression 'token))

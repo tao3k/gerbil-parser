@@ -31,20 +31,22 @@
   (.o (:: self ContextualRoleContract.)
       (.section (lambda (field) (.ref self field)))))
 
-(def (unique-method-names? methods)
-  (let loop ((rest methods) (seen '()))
-    (or (null? rest)
-        (and (not (memq (contextual-method-name (car rest)) seen))
-             (loop (cdr rest)
-                   (cons (contextual-method-name (car rest)) seen))))))
+(def (unique-method-names? methods) => :boolean
+  (if (let loop ((rest methods) (seen '()))
+        (or (null? rest)
+            (and (not (memq (contextual-method-name (car rest)) seen))
+                 (loop (cdr rest)
+                       (cons (contextual-method-name (car rest)) seen)))))
+    #t #f))
 
-(def (contextual-method-valid? method)
-  (and (contextual-method? method)
-       (symbol? (contextual-method-name method))
-       (symbol? (contextual-method-mode method))
-       (symbol? (contextual-method-position method))
-       (symbol? (contextual-method-form method))
-       (symbol? (contextual-method-result method))))
+(def (contextual-method-valid? method) => :boolean
+  (if (and (contextual-method? method)
+           (symbol? (contextual-method-name method))
+           (symbol? (contextual-method-mode method))
+           (symbol? (contextual-method-position method))
+           (symbol? (contextual-method-form method))
+           (symbol? (contextual-method-result method)))
+    #t #f))
 
 (def (make-contextual-role name-value methods-value)
   (unless (and (symbol? name-value) (list? methods-value)
@@ -58,5 +60,5 @@
        name: name-value
        methods: methods-value)))
 
-(def (contextual-role? value)
-  (element? ContextualRoleContract value))
+(def (contextual-role? value) => :boolean
+  (if (element? ContextualRoleContract value) #t #f))

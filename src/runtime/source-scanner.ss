@@ -10,7 +10,7 @@
                  contextual-scanner-step contextual-scan-state? contextual-scan-state-character-offset contextual-scan-state-byte-offset
                  contextual-scan-state-source-length contextual-scan-state-common-suffix-length
                  prepare-contextual-scan-suffix contextual-scan-suffix-state))
-(export SourceScannerStepOf source-scanner-contextual? source-scanner-driver? source-scanner-for-source? source-scanner-tokens make-source-scanner
+(export source-scanner-driver source-scan-state source-scan-session-state SourceScannerStepOf source-scanner-contextual? source-scanner-driver? source-scanner-for-source? source-scanner-tokens make-source-scanner
         make-contextual-source-scanner source-scanner-initial-state
         source-scanner-step
         source-scan-state?
@@ -25,7 +25,7 @@
 (defstruct (contextual-source-driver source-scanner-driver) (executor position) final: #t)
 (define-type (ContextualScanState @ Type.) .element?: contextual-scan-state?)
 (def source-scanner-contextual? contextual-source-driver?)
-(def (make-contextual-source-scanner plan source position)
+(def (make-contextual-source-scanner plan source position) => contextual-source-driver
   (let* ((executor (prepare-contextual-scanner plan source))
          (initial (contextual-scanner-initial-state executor)))
     (make-contextual-source-driver source initial #f ContextualScanState executor position)))
@@ -33,28 +33,29 @@
 (defstruct source-scan-state (owner source character-offset byte-offset context)
   transparent: #t final: #t)
 
-(def (make-source-scanner Context Mode source initial-context step)
+(def (make-source-scanner Context Mode source initial-context step) => source-scanner-driver
   (make-source-scanner-driver (validate String source) (validate Context initial-context)
                               (validate (SourceScannerStepOf Context Mode) step) Context))
 
-(def (source-scanner-for-source? scanner source)
-  (and (source-scanner-driver? scanner)
-       (eq? source (source-scanner-driver-source scanner))))
+(def (source-scanner-for-source? scanner source) => :boolean
+  (if (and (source-scanner-driver? scanner)
+           (eq? source (source-scanner-driver-source scanner)))
+    #t #f))
 
-(def (source-scanner-initial-state scanner)
+(def (source-scanner-initial-state (scanner : source-scanner-driver)) => source-scan-state
   (make-source-scan-state scanner (source-scanner-driver-source scanner) 0 0
                           (source-scanner-driver-initial-context scanner)))
 
 ;;; A language may update its immutable context when a parser reduction
 ;;; admits a deferred lexical obligation, without changing source position.
-(def (source-scan-state-with-context state context)
+(def (source-scan-state-with-context (state : source-scan-state) context) => source-scan-state
   (make-source-scan-state
    (source-scan-state-owner state) (source-scan-state-source state)
    (source-scan-state-character-offset state)
    (source-scan-state-byte-offset state)
    (validate (source-scanner-driver-context-type (source-scan-state-owner state)) context)))
 
-(def (step-contextual-source scanner state)
+(def (step-contextual-source (scanner : contextual-source-driver) (state : source-scan-state))
   (let (context (source-scan-state-context state))
     (unless (and (= (contextual-scan-state-character-offset context)
                     (source-scan-state-character-offset state))
@@ -73,7 +74,7 @@
 ;;; Engine callbacks return (values kind exclusive-character-end context).
 ;;; Contextual workers forward the token and offsets owned by the shared IR executor.
 ;;; Ordinary workers check progress and construct source-backed byte spans.
-(def (source-scanner-step scanner state mode)
+(def (source-scanner-step (scanner : source-scanner-driver) state mode)
   (unless (and (source-scan-state? state)
                (eq? scanner (source-scan-state-owner state)))
     (error "scanner checkpoint belongs to another worker"))
@@ -118,13 +119,13 @@
 (def source-scan-session? source-scan-session-state?)
 (def source-scan-session-scanned-token-count source-scan-session-state-scanned-token-count)
 (def source-scan-session-reused-token-count source-scan-session-state-reused-token-count)
-(def (copy-session-token token (delta 0))
+(def (copy-session-token (token : :vector) (delta 0))
   (make-token (token-kind token) (string-copy (token-lexeme token))
               (+ (token-start token) delta) (+ (token-end token) delta)))
-(def (source-scan-session-tokens session)
+(def (source-scan-session-tokens (session : source-scan-session-state))
   (map copy-session-token (source-scan-session-state-tokens-field session)))
 
-(def (source-session-state-index states character)
+(def (source-session-state-index (states : :vector) (character : :fixnum))
   (let loop ((low 0) (high (vector-length states)))
     (if (>= low high) #f
       (let* ((middle (quotient (+ low high) 2))

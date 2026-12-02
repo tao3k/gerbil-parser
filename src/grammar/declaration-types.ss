@@ -81,9 +81,10 @@
          (andmap (lambda (entry) ($constant-slot-spec? (cdr entry))) (object-slots candidate))
          (let (required (map (cut object-direct-slot-specification candidate <>) names))
            (and (andmap $constant-slot-spec? required) required))))
-  (def (fields-match? specs)
-    (andmap (lambda (spec check) (check ($constant-slot-spec-value spec)))
-            specs checks))
+  (def (fields-match? (specs : :list)) => :boolean
+    (if (andmap (lambda (spec check) (check ($constant-slot-spec-value spec)))
+                specs checks)
+      #t #f))
   (def proto (.ref descriptor 'proto))
   (def slots (.ref descriptor 'effective-slots))
   (def names (.all-slots slots))
@@ -98,9 +99,10 @@
      (append (list Type. Class. Slot record descriptor slots) fields types)
      table: (make-hash-table-eq)))
   ;; Use inherited POO dispatch after any edit to a checker or descriptor.
-  (def (stock-descriptors?)
-    (and typed-fields?
-         (andmap (lambda (owner) (zero? (object-revision owner))) owners)))
+  (def (stock-descriptors?) => :boolean
+    (if (and typed-fields?
+             (andmap (lambda (owner) (zero? (object-revision owner))) owners))
+      #t #f))
   (values descriptor
     (lambda (value-type candidate)
       (and (eq? value-type descriptor)
@@ -129,8 +131,7 @@
   value-contract: GrammarRoleValue
   .identity-member?: grammar-role-identity-member?)
 
-;; : (-> Object Object [Object])
-(def (grammar-object-obligations candidate _context)
+(def (grammar-object-obligations (candidate :~ object?) _context)
   (append
    (if (andmap (lambda (parent) (element? GrammarContract parent))
                (.ref candidate 'parents))

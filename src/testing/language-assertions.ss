@@ -55,11 +55,11 @@
               artifacts fixtures)
     artifacts))
 
-(def (checked-fixture-group loader status)
+(def (checked-fixture-group loader (status : :symbol))
   (let (fixtures (language-loader-fixtures loader status))
     (checked-language-fixtures (checked-test-loader (.cc loader 'fixtures fixtures)) status)))
 
-(def (test-fixture-catalog loader key)
+(def (test-fixture-catalog loader (key : :symbol))
   (case key
     ((total) (language-loader-fixture-count loader))
     ((accepted rejected) (language-loader-fixture-count loader key))
@@ -71,7 +71,7 @@
     (unless (language-grammar? descriptor) (error "grammar test requires a Grammar IR loader"))
     (language-grammar-machine descriptor)))
 
-(def (check-parallel-language loader workers sources)
+(def (check-parallel-language loader (workers : :fixnum) sources)
   (let* ((inputs (nonempty-language-sources sources))
          (expected (map (lambda (source) (checked-language-source loader source #t)) inputs))
          (barrier (make-barrier workers))
@@ -88,7 +88,7 @@
     (check (map cdr results)
            => (map (lambda (index) (list-ref expected (modulo index (length inputs)))) (iota workers)))))
 
-(def (test-incremental-receipt loader source old new)
+(def (test-incremental-receipt loader (source : :string) (old : :string) (new : :string))
   (let* ((offset (let find ((at 0))
                     (cond ((source-prefix-at? source at old) at)
                           ((>= at (string-length source)) (error "incremental test replacement not found" old))
@@ -102,19 +102,19 @@
       (check artifact => (checked-language-source loader edited #t))
       receipt)))
 
-(def (test-recovery-rejection loader source)
+(def (test-recovery-rejection loader (source : :string))
   (let-values (((artifact receipt) (parse-source/recover (test-grammar-machine loader) source)))
     (check (parse-artifact-success? artifact) => #f)
     (check (parse-artifact-valid? artifact) => #t)
     (check (parse-artifact-roundtrip artifact) => source)
     receipt))
 
-(def (test-parser-ir-ref ir key)
+(def (test-parser-ir-ref (ir : :list) (key : :symbol))
   (case key
     ((rule-count) (length (parser-ir-ref ir 'rules)))
     (else (parser-ir-ref ir key))))
 
-(def (test-lr-value ir key)
+(def (test-lr-value (ir : :list) (key : :symbol))
   (let (spec (parser-ir-ref ir 'lr-spec))
     (case key
       ((state-count) (lr-spec-ref spec 'state-count))
@@ -123,30 +123,31 @@
                      (vector->list (lr-spec-ref spec 'actions)))))
       (else (error "unknown LR test value" key)))))
 
-(def (nullable-prefix-productions ir prefixes)
+(def (nullable-prefix-productions (ir : :list) (prefixes : :list))
   (filter (lambda (production)
             (and (null? (production-rhs production))
                  (ormap (lambda (prefix)
                           (string-prefix? prefix (symbol->string (production-lhs production)))) prefixes)))
           (lr-spec-ref (parser-ir-ref ir 'lr-spec) 'productions)))
 
-(def (initial-shifts? ir literals)
+(def (initial-shifts? (ir : :list) (literals : :list)) => :boolean
   (let (actions (vector-ref (lr-spec-ref (parser-ir-ref ir 'lr-spec) 'actions) 0))
-    (and (andmap (lambda (literal)
-                   (let (entry (assoc (list 'terminal 'literal literal) actions))
-                     (and entry (eq? (cadr entry) 'shift)))) literals) #t)))
+    (if (andmap (lambda (literal)
+                  (let (entry (assoc (list 'terminal 'literal literal) actions))
+                    (and entry (eq? (cadr entry) 'shift)))) literals)
+      #t #f)))
 
-(def (test-bound-rule ir name)
+(def (test-bound-rule (ir : :list) (name : :symbol))
   (or (bound-grammar-ir-binding ir 'rule name) (error "missing bound test rule" name)))
 
-(def (test-bound-source binding key)
+(def (test-bound-source (binding : :list) (key : :symbol))
   (bound-grammar-ir-ref (bound-grammar-ir-ref binding 'source) key))
 
-(def (test-bound-source-prefix? binding key prefix)
+(def (test-bound-source-prefix? (binding : :list) (key : :symbol) (prefix : :string)) => :boolean
   (let (value (test-bound-source binding key))
-    (and (string? value) (string-prefix? prefix value))))
+    (if (and (string? value) (string-prefix? prefix value)) #t #f)))
 
-(def (test-lr-receipt machine source budget)
+(def (test-lr-receipt machine (source : :string) (budget : :fixnum)) => :pair
   (let ((spec (parser-ir-ref (parser-machine-ir machine) 'lr-spec))
         (tokens (parser-significant-tokens machine (lex-source machine source))))
     (let-values (((_root rest receipt) (lr-parse/receipt spec tokens budget)))

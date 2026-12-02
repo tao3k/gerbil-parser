@@ -22,7 +22,7 @@
   ((_ kind start end)
    (list (list 'token 'kind start end))))
 
-(def (kind-index grammar name category)
+(def (kind-index grammar (name : :symbol) (category : :symbol))
   (let (kinds (cdr (assq 'syntax-kinds (language-grammar-ir grammar))))
     (let loop ((rest kinds) (index 0))
       (cond
@@ -33,7 +33,7 @@
         index)
        (else (loop (cdr rest) (+ index 1)))))))
 
-(def (compile-event-expression grammar expression bindings)
+(def (compile-event-expression grammar expression (bindings : :list))
   (unless (pair? expression)
     (error "event strategy requires a structured expression" expression))
   (case (car expression)
@@ -62,7 +62,7 @@
       (compile-event-expression grammar (cadddr expression) bindings)))
     (else (error "unsupported event strategy expression" expression))))
 
-(def (compile-event-condition condition bindings)
+(def (compile-event-condition condition (bindings : :list))
   (unless (and (list? condition) (= (length condition) 3)
                (eq? (car condition) 'line-starts-with?)
                (memq (cadr condition) bindings)
@@ -71,7 +71,7 @@
   (rust-method (rust-identifier (cadr condition))
                'starts_with (list (rust-string (caddr condition)))))
 
-(def (compile-line-event-parser name grammar root bindings body)
+(def (compile-line-event-parser (name : :symbol) grammar (root : :symbol) bindings body)
   (unless (and (list? bindings) (= (length bindings) 3)
                (equal? bindings '(line start end)))
     (error "line event parser requires line/start/end bindings" bindings))
@@ -97,7 +97,7 @@
        (compile-line-event-parser 'rust-name grammar 'root
                                   '(line start end) 'body)))))
 
-(def (generate-line-event-module output-path syntax)
+(def (generate-line-event-module (output-path : :string) syntax)
   (write-rust-module
    output-path
    (rust-module '("TreeEvent") syntax "event-strategy-aot.ss")))

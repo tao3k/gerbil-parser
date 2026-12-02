@@ -5,12 +5,12 @@
         (only-in ../runtime/source-scanner source-scanner-contextual?
                  make-source-scan-session source-scan-session-tokens
                  source-scan-session-scanned-token-count source-scan-session-reused-token-count))
-(export parse-source-language parse-source-language/receipt deflanguage-parser-receipt
+(export source-language-history parse-source-language parse-source-language/receipt deflanguage-parser-receipt
         parse-source-language/session source-language-session? source-language-session-artifact
         source-language-history? source-language-session-history
         source-language-session-scanned-token-count source-language-session-reused-token-count)
 
-(def (validate-source-publication! descriptor source artifact)
+(def (validate-source-publication! (descriptor :~ source-language?) (source : :string) artifact)
   (unless (and (equal? (parse-artifact-ref artifact 'grammarDigest) (source-language-digest descriptor))
                (parse-artifact-valid-for-source? artifact source))
     (error "source parser published an invalid artifact"))
@@ -29,7 +29,7 @@
   ((_ binding descriptor)
    (def (binding source) (parse-source-language/receipt descriptor source))))
 
-(def (parse-source-language descriptor source)
+(def (parse-source-language (descriptor :~ source-language?) source)
   (unless (string? source)
     (error "source language requires a string" source))
   (let* ((digest (source-language-digest descriptor))
@@ -44,16 +44,16 @@
 (defstruct source-language-history (descriptor snapshot))
 (defstruct (source-language-session source-language-history) (artifact) final: #t)
 ;;; Retain only lexical history between foreign calls, not the published tree.
-(def (source-language-session-history session)
+(def (source-language-session-history (session : source-language-history)) => source-language-history
   (make-source-language-history (source-language-history-descriptor session)
                                (source-language-history-snapshot session)))
-(def (source-language-session-scanned-token-count session)
+(def (source-language-session-scanned-token-count (session : source-language-history))
   (let (snapshot (source-language-history-snapshot session))
     (and snapshot (source-scan-session-scanned-token-count snapshot))))
-(def (source-language-session-reused-token-count session)
+(def (source-language-session-reused-token-count (session : source-language-history))
   (let (snapshot (source-language-history-snapshot session))
     (if snapshot (source-scan-session-reused-token-count snapshot) 0)))
-(def (parse-source-language/session descriptor source (previous #f))
+(def (parse-source-language/session descriptor source (previous #f)) => source-language-session
   (unless (and (source-language? descriptor) (string? source)
                (or (not previous)
                    (and (source-language-history? previous)

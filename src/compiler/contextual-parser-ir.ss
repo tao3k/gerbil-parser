@@ -16,55 +16,61 @@
 (def (canonical value)
   (call-with-output-string (lambda (port) (write value port))))
 
-(def (unique-symbols? values)
-  (and (list? values)
-       (andmap symbol? values)
-       (let loop ((rest values) (seen '()))
-         (or (null? rest)
-             (and (not (memq (car rest) seen))
-                  (loop (cdr rest) (cons (car rest) seen)))))))
+(def (unique-symbols? items) => :boolean
+  (if (and (list? items)
+           (andmap symbol? items)
+           (let loop ((rest items) (seen '()))
+             (or (null? rest)
+                 (and (not (memq (car rest) seen))
+                      (loop (cdr rest) (cons (car rest) seen))))))
+    #t #f))
 
-(def (subset? left right)
-  (andmap (lambda (value) (member value right)) left))
+(def (subset? (left : :list) (right : :list)) => :boolean
+  (if (andmap (lambda (value) (member value right)) left) #t #f))
 
-(def (lookahead? value known)
-  (match value
-    (['token name]
-     (and (symbol? name) (member (list 'terminal 'token name) known)))
-    (['literal text]
-     (and (string? text) (member (list 'terminal 'literal text) known)))
-    (['eof] (member '(terminal eof) known))
-    (else #f)))
+(def (lookahead? value (known : :list)) => :boolean
+  (if (match value
+        (['token name]
+         (and (symbol? name) (member (list 'terminal 'token name) known)))
+        (['literal text]
+         (and (string? text) (member (list 'terminal 'literal text) known)))
+        (['eof] (member '(terminal eof) known))
+        (else #f))
+    #t #f))
 
-(def (unique-lookaheads? values known)
-  (and (list? values)
-       (andmap (lambda (value) (lookahead? value known)) values)
-       (let loop ((rest values) (seen '()))
-         (or (null? rest)
-             (and (not (member (car rest) seen))
-                  (loop (cdr rest) (cons (car rest) seen)))))))
+(def (unique-lookaheads? items (known : :list)) => :boolean
+  (if (and (list? items)
+           (andmap (lambda (value) (lookahead? value known)) items)
+           (let loop ((rest items) (seen '()))
+             (or (null? rest)
+                 (and (not (member (car rest) seen))
+                      (loop (cdr rest) (cons (car rest) seen))))))
+    #t #f))
 
-(def (valid-position-clause? clause positions terminals)
-  (match clause
-    ([name required forbidden]
-     (and (memq name positions)
-          (unique-lookaheads? required terminals)
-          (unique-lookaheads? forbidden terminals)
-          (not (any (lambda (term) (member term forbidden)) required))))
-    (else #f)))
+(def (valid-position-clause? clause (positions : :list) (terminals : :list)) => :boolean
+  (if (match clause
+        ([name required forbidden]
+         (and (memq name positions)
+              (unique-lookaheads? required terminals)
+              (unique-lookaheads? forbidden terminals)
+              (not (any (lambda (term) (member term forbidden)) required))))
+        (else #f))
+    #t #f))
 
-(def (clause-matches? clause expected)
-  (and (subset? (cadr clause) expected)
-       (not (any (lambda (term) (member term expected))
-                 (caddr clause)))))
+(def (clause-matches? (clause : :list) (expected : :list)) => :boolean
+  (if (and (subset? (cadr clause) expected)
+           (not (any (lambda (term) (member term expected))
+                     (caddr clause))))
+    #t #f))
 
-(def (clause-dominates? left right)
-  (and (subset? (cadr right) (cadr left))
-       (subset? (caddr right) (caddr left))
-       (or (> (length (cadr left)) (length (cadr right)))
-           (> (length (caddr left)) (length (caddr right))))))
+(def (clause-dominates? (left : :list) (right : :list)) => :boolean
+  (if (and (subset? (cadr right) (cadr left))
+           (subset? (caddr right) (caddr left))
+           (or (> (length (cadr left)) (length (cadr right)))
+               (> (length (caddr left)) (length (caddr right)))))
+    #t #f))
 
-(def (state-position state expected clauses)
+(def (state-position (state : :fixnum) (expected : :list) (clauses : :list))
   (let* ((matching (filter (lambda (clause)
                              (clause-matches? clause expected))
                            clauses))
@@ -82,7 +88,7 @@
       (error "unresolved contextual LR position" state expected maximal))
     (cons state (caar maximal))))
 
-(def (compile-position-table parser-ir positions clauses)
+(def (compile-position-table (parser-ir : :list) (positions : :list) clauses)
   (let* ((actions (cdr (assq 'actions
                             (parser-ir-ref parser-ir 'lr-spec))))
          (terminals
@@ -106,7 +112,7 @@
                 (cons (state-position index expected clauses)
                       result)))))))
 
-(def (validate-results dispatch parser-ir)
+(def (validate-results (dispatch : :list) (parser-ir : :list))
   (let (terminals (map car (parser-ir-ref parser-ir 'terminals)))
     (for-each
      (lambda (cell)
@@ -129,28 +135,29 @@
                (unique-symbols? positions)
                (unique-symbols? forms))
     (error "invalid contextual parser declaration"))
-  (let* ((dispatch
-          (compile-contextual-dispatch roles modes positions forms))
-         (_checked (validate-results dispatch parser-ir))
-         (scanner
-          (compile-contextual-scanner scan-rules dispatch initial-mode
-                                      grammar-digest))
-         (state-positions
-          (compile-position-table parser-ir positions position-clauses))
-         (construction (list (cons 'syntax-kinds (parser-ir-ref parser-ir 'syntax-kinds))
-                             (cons 'terminals (parser-ir-ref parser-ir 'terminals))
-                             (cons 'projections (parser-ir-ref parser-ir 'rules)))))
-    (make-contextual-parser-ir
-     (list (cons 'dialect 'lr) (cons 'program parser-ir)) scanner
-     (list (cons 'state-positions state-positions)) construction
-     (parser-ir-ref parser-ir 'root-kind)
-     (list (cons 'base-grammar-digest grammar-digest)
-           (cons 'parser-ir-digest (sha256-text (canonical parser-ir)))))))
+  (using ((grammar-digest :- :string) (modes :- :list) (positions :- :list) (forms :- :list))
+    (let* ((dispatch
+            (compile-contextual-dispatch roles modes positions forms))
+           (_checked (validate-results dispatch parser-ir))
+           (scanner
+            (compile-contextual-scanner scan-rules dispatch initial-mode
+                                        grammar-digest))
+           (state-positions
+            (compile-position-table parser-ir positions position-clauses))
+           (construction (list (cons 'syntax-kinds (parser-ir-ref parser-ir 'syntax-kinds))
+                               (cons 'terminals (parser-ir-ref parser-ir 'terminals))
+                               (cons 'projections (parser-ir-ref parser-ir 'rules)))))
+      (make-contextual-parser-ir
+       (list (cons 'dialect 'lr) (cons 'program parser-ir)) scanner
+       (list (cons 'state-positions state-positions)) construction
+       (parser-ir-ref parser-ir 'root-kind)
+       (list (cons 'base-grammar-digest grammar-digest)
+             (cons 'parser-ir-digest (sha256-text (canonical parser-ir))))))))
 
 ;;; Datum projection used only by canonical compiler expansion. The language
 ;;; file declares rows; POO objects exist solely while compiling the product.
 (def (compile-contextual-parser/declaration
-      parser-ir grammar-digest role-rows modes positions forms scan-rows
+      parser-ir grammar-digest (role-rows : :list) modes positions forms (scan-rows : :list)
       initial-mode position-clauses)
   (let ((roles
          (map

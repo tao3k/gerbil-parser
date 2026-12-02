@@ -3,7 +3,7 @@
 
 (import :std/encoding/json)
 
-(export rust-struct rust-static rust-array rust-some rust-none
+(export rust-field rust-array-form rust-some-form rust-none-form rust-number-form rust-string-form rust-identifier-form rust-module-form rust-block-form rust-function-form rust-let-form rust-call-form rust-method-form rust-tuple-index-form rust-before-form rust-after-form rust-first-word-form rust-words-form rust-any-form rust-fold-form rust-empty-form rust-string-in-form rust-single-ascii-uppercase-form rust-unsigned-at-most-form rust-if-form rust-binary-form rust-line-event-function-form rust-event-node-form rust-event-token-form rust-event-if-form rust-struct rust-static rust-array rust-some rust-none
         rust-number rust-string rust-identifier rust-module rust-render
         write-rust-module write-rust-syntax
         rust-function-ir-json write-rust-function-ir
@@ -41,36 +41,40 @@
         rust-module-form? rust-module-form-item rust-module-form-origin
         rust-static-form? rust-static-form-value)
 
-(defstruct rust-field (name value) transparent: #t final: #t)
-(defstruct rust-struct-form (name fields) transparent: #t final: #t)
-(defstruct rust-static-form (name type value) transparent: #t final: #t)
-(defstruct rust-array-form (values) transparent: #t final: #t)
+(defstruct rust-field ((name :- :symbol) value) transparent: #t final: #t)
+(defstruct rust-struct-form ((name :- :symbol) (fields :- :list)) transparent: #t final: #t)
+(defstruct rust-static-form ((name :- :symbol) (type :- :symbol) value) transparent: #t final: #t)
+(defstruct rust-array-form ((values :- :list)) transparent: #t final: #t)
 (defstruct rust-some-form (value) transparent: #t final: #t)
 (defstruct rust-none-form () transparent: #t final: #t)
-(defstruct rust-number-form (value) transparent: #t final: #t)
-(defstruct rust-string-form (value) transparent: #t final: #t)
+(defstruct rust-number-form ((value :- :number)) transparent: #t final: #t)
+(defstruct rust-string-form ((value :- :string)) transparent: #t final: #t)
 (defstruct rust-identifier-form (value) transparent: #t final: #t)
-(defstruct rust-module-form (imports item origin) transparent: #t final: #t)
-(defstruct rust-function-form (name parameters result body) transparent: #t final: #t)
-(defstruct rust-block-form (statements result) transparent: #t final: #t)
+(defstruct rust-module-form ((imports :- :list) item (origin :- :string)) transparent: #t final: #t)
+(defstruct rust-block-form ((statements :- :list) result) transparent: #t final: #t)
+(defstruct rust-function-form
+  ((name :- :symbol) (parameters :- :list) (result :- :string) (body :- rust-block-form))
+  transparent: #t final: #t)
 (defstruct rust-let-form (name value) transparent: #t final: #t)
-(defstruct rust-call-form (callee arguments) transparent: #t final: #t)
-(defstruct rust-method-form (receiver method arguments) transparent: #t final: #t)
-(defstruct rust-tuple-index-form (tuple index) transparent: #t final: #t)
-(defstruct rust-before-form (value delimiter owned?) transparent: #t final: #t)
+(defstruct rust-call-form (callee (arguments :- :list)) transparent: #t final: #t)
+(defstruct rust-method-form (receiver method (arguments :- :list)) transparent: #t final: #t)
+(defstruct rust-tuple-index-form (tuple (index :- :integer)) transparent: #t final: #t)
+(defstruct rust-before-form (value delimiter (owned? :- :boolean)) transparent: #t final: #t)
 (defstruct rust-after-form (value delimiter) transparent: #t final: #t)
 (defstruct rust-first-word-form (value) transparent: #t final: #t)
 (defstruct rust-words-form (value) transparent: #t final: #t)
-(defstruct rust-any-form (collection variable body slice?) transparent: #t final: #t)
-(defstruct rust-fold-form (iterator accumulator item initial step) transparent: #t final: #t)
+(defstruct rust-any-form (collection (variable :- :string) body slice?) transparent: #t final: #t)
+(defstruct rust-fold-form (iterator (accumulator :- :symbol) (item :- :symbol) initial step) transparent: #t final: #t)
 (defstruct rust-empty-form (value) transparent: #t final: #t)
 (defstruct rust-string-in-form (value collection) transparent: #t final: #t)
 (defstruct rust-single-ascii-uppercase-form (value) transparent: #t final: #t)
-(defstruct rust-unsigned-at-most-form (value maximum) transparent: #t final: #t)
+(defstruct rust-unsigned-at-most-form (value (maximum :- :integer)) transparent: #t final: #t)
 (defstruct rust-if-form (condition consequent alternate) transparent: #t final: #t)
-(defstruct rust-binary-form (operator left right) transparent: #t final: #t)
-(defstruct rust-line-event-function-form (name root body digest) transparent: #t final: #t)
-(defstruct rust-event-node-form (kind children) transparent: #t final: #t)
+(defstruct rust-binary-form ((operator :- :string) left right) transparent: #t final: #t)
+(defstruct rust-line-event-function-form
+  ((name :- :symbol) (root :- :integer) body (digest :- :string))
+  transparent: #t final: #t)
+(defstruct rust-event-node-form (kind (children :- :list)) transparent: #t final: #t)
 (defstruct rust-event-token-form (kind start end) transparent: #t final: #t)
 (defstruct rust-event-if-form (condition consequent alternate) transparent: #t final: #t)
 
@@ -85,15 +89,16 @@
   ((_ name type value)
    (make-rust-static-form 'name 'type value)))
 
-(def (rust-array values) (make-rust-array-form values))
-(def (rust-some value) (make-rust-some-form value))
-(def (rust-none) (make-rust-none-form))
-(def (rust-number value) (make-rust-number-form value))
-(def (rust-string value) (make-rust-string-form value))
-(def (rust-identifier value) (make-rust-identifier-form value))
+(def (rust-array (items : :list)) => rust-array-form (make-rust-array-form items))
+(def (rust-some value) => rust-some-form (make-rust-some-form value))
+(def (rust-none) => rust-none-form (make-rust-none-form))
+(def (rust-number (value : :number)) => rust-number-form (make-rust-number-form value))
+(def (rust-string (value : :string)) => rust-string-form (make-rust-string-form value))
+(def (rust-identifier value) => rust-identifier-form (make-rust-identifier-form value))
 ;; Required arity keeps compiled cross-module callers on the same symbol;
 ;; an optional origin compiled one caller to an undefined rust-module__%.
-(def (rust-module imports item origin)
+(def (rust-module (imports : :list) item origin)
+  => rust-module-form
   (unless (and (string? origin) (not (string-contains origin "\n")))
     (error "invalid Rust module origin" origin))
   (make-rust-module-form imports item origin))
@@ -108,6 +113,7 @@
                         result body)))
 
 (def (rust-function-value name parameters result body)
+  => rust-function-form
   (unless (and (symbol? name)
                (list? parameters)
                (andmap (lambda (parameter)
@@ -121,72 +127,91 @@
     (error "invalid Rust function syntax" name parameters result body))
   (make-rust-function-form name parameters result body))
 
-(def (rust-block statements result)
+(def (rust-block (statements : :list) result)
+  => rust-block-form
   (make-rust-block-form statements result))
 (def (rust-let name value)
+  => rust-let-form
   (make-rust-let-form name value))
-(def (rust-call callee arguments)
+(def (rust-call callee (arguments : :list))
+  => rust-call-form
   (make-rust-call-form callee arguments))
-(def (rust-method receiver method arguments)
+(def (rust-method receiver method (arguments : :list))
+  => rust-method-form
   (make-rust-method-form receiver method arguments))
 (def (rust-tuple-index tuple index)
+  => rust-tuple-index-form
   (unless (and (integer? index) (<= 0 index))
     (error "Rust tuple index must be nonnegative" index))
   (make-rust-tuple-index-form tuple index))
-(def (rust-before value delimiter owned?)
+(def (rust-before value delimiter (owned? : :boolean))
+  => rust-before-form
   (unless (rust-identifier-form? value)
     (error "Rust before requires a single bound value" value))
   (make-rust-before-form value delimiter owned?))
 (def (rust-after value delimiter)
+  => rust-after-form
   (make-rust-after-form value delimiter))
 (def (rust-first-word value)
+  => rust-first-word-form
   (make-rust-first-word-form value))
-(def (rust-words value) (make-rust-words-form value))
-(def (rust-any collection variable body slice?)
+(def (rust-words value) => rust-words-form (make-rust-words-form value))
+(def (rust-any collection (variable : :string) body slice?)
+  => rust-any-form
   (make-rust-any-form collection variable body slice?))
 (def (rust-fold iterator accumulator item initial step)
+  => rust-fold-form
   (unless (and (symbol? accumulator) (symbol? item)
                (not (eq? accumulator item)))
     (error "Rust fold needs distinct accumulator and item names"
            accumulator item))
   (make-rust-fold-form iterator accumulator item initial step))
-(def (rust-empty value) (make-rust-empty-form value))
+(def (rust-empty value) => rust-empty-form (make-rust-empty-form value))
 (def (rust-string-in value collection)
+  => rust-string-in-form
   (make-rust-string-in-form value collection))
 (def (rust-single-ascii-uppercase value)
+  => rust-single-ascii-uppercase-form
   (make-rust-single-ascii-uppercase-form value))
 (def (rust-unsigned-at-most value maximum)
+  => rust-unsigned-at-most-form
   (unless (and (integer? maximum) (exact? maximum) (<= 0 maximum))
     (error "Rust unsigned bound must be nonnegative" maximum))
   (make-rust-unsigned-at-most-form value maximum))
 (def (rust-if condition consequent alternate)
+  => rust-if-form
   (make-rust-if-form condition consequent alternate))
 (def (rust-binary operator left right)
+  => rust-binary-form
   (unless (member operator '("||" "&&" "==" "+"))
     (error "unsupported Rust pure binary operator" operator))
   (make-rust-binary-form operator left right))
 
 (def (rust-line-event-function name root body digest)
+  => rust-line-event-function-form
   (unless (and (symbol? name) (integer? root) (exact? root) (>= root 0)
                (string? digest) (= (string-length digest) 71))
     (error "invalid Rust line event function" name root digest))
   (make-rust-line-event-function-form name root body digest))
 
-(def (rust-event-node kind children)
+(def (rust-event-node kind (children : :list))
+  => rust-event-node-form
   (make-rust-event-node-form kind children))
 (def (rust-event-token kind start end)
+  => rust-event-token-form
   (make-rust-event-token-form kind start end))
 (def (rust-event-if condition consequent alternate)
+  => rust-event-if-form
   (make-rust-event-if-form condition consequent alternate))
 
-(def (render-event-field port name value)
+(def (render-event-field (port : :port) (name : :symbol) value)
   (display name port)
   (unless (and (rust-identifier-form? value)
                (eq? (rust-identifier-form-value value) name))
     (display ": " port)
     (render-node port value)))
 
-(def (render-event-statement port event)
+(def (render-event-statement (port : :port) event)
   (cond
    ((rust-event-node-form? event)
     (display "events.push(TreeEvent::StartNode(" port)
@@ -213,19 +238,19 @@
     (display "}\n" port))
    (else (error "unsupported Rust event statement" event))))
 
-(def (render-sequence port values)
-  (let loop ((rest values) (first? #t))
+(def (render-sequence (port : :port) (items : :list))
+  (let loop ((rest items) (first? #t))
     (when (pair? rest)
       (unless first? (display ", " port))
       (render-node port (car rest))
       (loop (cdr rest) #f))))
 
-(def (render-field port field)
+(def (render-field (port : :port) (field : rust-field))
   (display (rust-field-name field) port)
   (display ": " port)
   (render-node port (rust-field-value field)))
 
-(def (render-block port block)
+(def (render-block (port : :port) (block : rust-block-form))
   (display "{\n" port)
   (for-each (lambda (statement)
               (display "    " port)
@@ -236,7 +261,7 @@
   (render-node port (rust-block-form-result block))
   (display "\n}" port))
 
-(def (render-binary-operand port operand operator)
+(def (render-binary-operand (port : :port) operand (operator : :string))
   (let (group? (and (rust-binary-form? operand)
                    (not (equal? (rust-binary-form-operator operand)
                                 operator))))
@@ -244,7 +269,7 @@
     (render-node port operand)
     (when group? (display ")" port))))
 
-(def (render-node port node)
+(def (render-node (port : :port) node)
   (cond
    ((rust-struct-form? node)
     (display (rust-struct-form-name node) port)
@@ -533,7 +558,7 @@
           (right (rust-expression-ir (rust-binary-form-right node)))))
    (else (error "unsupported Rust function IR expression" node))))
 
-(def (rust-block-bindings-ir block)
+(def (rust-block-bindings-ir (block : rust-block-form))
   (list->vector
    (map (lambda (binding)
           (hash (name (rust-ir-name (rust-let-form-name binding)))
@@ -543,30 +568,31 @@
 (def (rust-function-ir-json function)
   (unless (rust-function-form? function)
     (error "Rust function IR requires a pure function" function))
-  (let (body (rust-function-form-body function))
-    (json->string
-     (hash
-      (schema "gerbil-scheme-rust.rust-function-ir.v1")
-      (name (rust-ir-name (rust-function-form-name function)))
-      (parameters
-       (list->vector
-        (map (lambda (parameter)
-               (hash (name (rust-ir-name (car parameter)))
-                     (ty (cdr parameter))))
-             (rust-function-form-parameters function))))
-      (result (rust-function-form-result function))
-      (body
+  (using ((function :- rust-function-form))
+    (let (body (rust-function-form-body function))
+      (json->string
        (hash
-        (bindings (rust-block-bindings-ir body))
-        (result (rust-expression-ir
-                 (rust-block-form-result body)))))))))
+        (schema "gerbil-scheme-rust.rust-function-ir.v1")
+        (name (rust-ir-name (rust-function-form-name function)))
+        (parameters
+         (list->vector
+          (map (lambda (parameter)
+                 (hash (name (rust-ir-name (car parameter)))
+                       (ty (cdr parameter))))
+               (rust-function-form-parameters function))))
+        (result (rust-function-form-result function))
+        (body
+         (hash
+          (bindings (rust-block-bindings-ir body))
+          (result (rust-expression-ir
+                   (rust-block-form-result body))))))))))
 
-(def (write-rust-function-ir path function)
+(def (write-rust-function-ir (path : :string) function)
   (call-with-output-file path
     (lambda (port)
       (write-string (rust-function-ir-json function) port))))
 
-(def (write-rust-syntax path syntax)
+(def (write-rust-syntax (path : :string) syntax)
   (unless (or (rust-module-form? syntax)
               (rust-function-form? syntax)
               (rust-line-event-function-form? syntax))
@@ -574,7 +600,7 @@
   (call-with-output-file path
     (lambda (port) (write-string (rust-render syntax) port))))
 
-(def (write-rust-module path module)
+(def (write-rust-module (path : :string) module)
   (unless (rust-module-form? module)
     (error "Rust module output requires structured syntax" module))
   (write-rust-syntax path module))

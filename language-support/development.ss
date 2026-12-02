@@ -33,7 +33,7 @@
                  source-language?
                  source-language-contract source-language-language
                  source-language-version source-language-digest source-language-scanner-factory))
-(export deflanguage-development-loader LanguageDevelopmentLoader. LanguageDevelopmentLoaderContract
+(export fixture-catalog language-fixture-test language-source-scan-worker deflanguage-development-loader LanguageDevelopmentLoader. LanguageDevelopmentLoaderContract
         +language-parser-entry-schema+ language-parser-entry-ref language-metadata-ref parse-language-source
         language-loader-fixtures language-loader-fixture-count language-loader-fixture
         check-language-loader-fixtures! call-with-language-parser-policy
@@ -43,8 +43,12 @@
 
 ;;; Fixture indexes are an engine-derived cached POO slot. Authors provide only
 ;;; the fixture value list. A new .cc/.o object recomputes its effective index.
-(defstruct fixture-catalog (descriptor origin all accepted rejected by-id counts) final: #t)
+(defstruct fixture-catalog
+  (descriptor (origin :- :list) (all :- :list) (accepted :- :list)
+   (rejected :- :list) by-id (counts :- :vector))
+  final: #t)
 (def (prepare-loader-fixtures descriptor fixtures)
+  => fixture-catalog
   (unless (list? fixtures) (error "language loader fixtures must be a list"))
   (let ((seen (make-hash-table)) (all '()) (accepted '()) (rejected '()))
     (for-each (lambda (fixture)
@@ -68,14 +72,16 @@
           (if (eq? status 'accepted) (set! accepted (cons owned accepted)) (set! rejected (cons owned rejected)))))) fixtures)
     (make-fixture-catalog descriptor fixtures (reverse all) (reverse accepted) (reverse rejected) seen (vector (length all) (length accepted) (length rejected)))))
 (def (loader-fixture-catalog loader)
+  => fixture-catalog
   (unless (object? loader) (error "fixture query requires a language loader"))
   (let (catalog (.ref loader 'fixture-catalog))
     (unless (and (fixture-catalog? catalog)
                  (eq? (fixture-catalog-descriptor catalog) (.ref loader 'descriptor))
                  (eq? (fixture-catalog-origin catalog) (.ref loader 'fixtures)))
       (error "fixture catalog does not belong to the effective loader"))
-    catalog))
-(def (catalog-fixtures catalog status)
+    (using ((catalog :- fixture-catalog))
+      catalog)))
+(def (catalog-fixtures (catalog : fixture-catalog) status)
   (case status
     ((#f) (fixture-catalog-all catalog))
     ((accepted) (fixture-catalog-accepted catalog))
@@ -97,20 +103,23 @@
 (defstruct language-fixture-test (descriptor) final: #t)
 
 (def (declare-language-fixture-test descriptor)
+  => language-fixture-test
   (unless (or (language-grammar? descriptor) (source-language? descriptor))
     (error "fixture test requires a language descriptor"))
   (make-language-fixture-test descriptor))
 
 (def (declared-test-services? rows descriptor)
-  (and (list? rows)
-       (let loop ((remaining rows) (seen '()))
-         (or (null? remaining)
-             (let (row (car remaining))
-               (and (pair? row) (symbol? (car row))
-                    (not (memq (car row) seen))
-                    (language-fixture-test? (cdr row))
-                    (eq? descriptor (language-fixture-test-descriptor (cdr row)))
-                    (loop (cdr remaining) (cons (car row) seen))))))))
+  => :boolean
+  (if (and (list? rows)
+           (let loop ((remaining rows) (seen '()))
+             (or (null? remaining)
+                 (let (row (car remaining))
+                   (and (pair? row) (symbol? (car row))
+                        (not (memq (car row) seen))
+                        (language-fixture-test? (cdr row))
+                        (eq? descriptor (language-fixture-test-descriptor (cdr row)))
+                        (loop (cdr remaining) (cons (car row) seen)))))))
+    #t #f))
 
 (def (run-language-test loader name)
   (validate LanguageDevelopmentLoaderContract loader)
@@ -123,9 +132,10 @@
     (check-language-loader-fixtures! loader)))
 
 ;;; Source workers are derived from the admitted engine binding; no user factory.
-(defstruct language-source-scan-worker (descriptor factory) final: #t)
+(defstruct language-source-scan-worker (descriptor (factory :- :procedure)) final: #t)
 
 (def (declare-language-source-scan-worker descriptor)
+  => language-source-scan-worker
   (unless (source-language? descriptor)
     (error "source scan worker requires a source language declaration"))
   (let (factory (source-language-scanner-factory descriptor))
@@ -133,15 +143,17 @@
     (make-language-source-scan-worker descriptor factory)))
 
 (def (declared-scan-workers? rows descriptor)
-  (and (list? rows)
-       (let loop ((remaining rows) (seen '()))
-         (or (null? remaining)
-             (let (row (car remaining))
-               (and (pair? row) (symbol? (car row))
-                    (not (memq (car row) seen))
-                    (language-source-scan-worker? (cdr row))
-                    (eq? descriptor (language-source-scan-worker-descriptor (cdr row)))
-                    (loop (cdr remaining) (cons (car row) seen))))))))
+  => :boolean
+  (if (and (list? rows)
+           (let loop ((remaining rows) (seen '()))
+             (or (null? remaining)
+                 (let (row (car remaining))
+                   (and (pair? row) (symbol? (car row))
+                        (not (memq (car row) seen))
+                        (language-source-scan-worker? (cdr row))
+                        (eq? descriptor (language-source-scan-worker-descriptor (cdr row)))
+                        (loop (cdr remaining) (cons (car row) seen)))))))
+    #t #f))
 
 (def (make-language-scan-worker loader name source)
   (unless (and (object? loader) (symbol? name) (string? source))
@@ -160,16 +172,18 @@
 ;;; effective Grammar IR machine. It describes existing generated routes;
 ;;; it cannot replace the Loader's parse method or fixture test service.
 (def (loader-native-test-profile? candidate descriptor)
-  (or (not (.slot? candidate 'native-test-profile))
-      (let (profile (.ref candidate 'native-test-profile))
-        (and (language-grammar? descriptor) (object? profile)
-             (andmap (lambda (slot) (.slot? profile slot)) '(profile digest source lexer))
-             (eq? (.ref profile 'profile) 'recursive-source)
-             (let (machine (language-grammar-machine descriptor))
-               (and (equal? (.ref profile 'digest) (parser-machine-grammar-digest machine))
-                    (procedure? (.ref profile 'source))
-                    (eq? (.ref profile 'source) (parser-machine-direct-source machine))
-                    (procedure? (.ref profile 'lexer))))))))
+  => :boolean
+  (if (or (not (.slot? candidate 'native-test-profile))
+          (let (profile (.ref candidate 'native-test-profile))
+            (and (language-grammar? descriptor) (object? profile)
+                 (andmap (lambda (slot) (.slot? profile slot)) '(profile digest source lexer))
+                 (eq? (.ref profile 'profile) 'recursive-source)
+                 (let (machine (language-grammar-machine descriptor))
+                   (and (equal? (.ref profile 'digest) (parser-machine-grammar-digest machine))
+                        (procedure? (.ref profile 'source))
+                        (eq? (.ref profile 'source) (parser-machine-direct-source machine))
+                        (procedure? (.ref profile 'lexer)))))))
+    #t #f))
 
 (def (declare-language-build-strategy name strategy)
   (unless (symbol? name) (error "build strategy name must be a symbol" name))
@@ -179,16 +193,18 @@
 ;;; Build strategies are admitted once with the Loader. No build method is
 ;;; invoked during parser dispatch, and no language-specific route is selected.
 (def (declared-build-strategies? rows descriptor)
-  (with-catch (lambda (_) #f)
-    (lambda ()
-      (and (list? rows)
-           (let loop ((remaining rows) (seen '()))
-             (or (null? remaining)
-                 (let (row (car remaining))
-                   (and (pair? row) (symbol? (car row)) (not (memq (car row) seen))
-                        (begin (validate BuildStrategyContract (cdr row)) #t)
-                        (eq? (.ref (cdr row) 'descriptor) descriptor)
-                        (loop (cdr remaining) (cons (car row) seen))))))))))
+  => :boolean
+  (if (with-catch (lambda (_) #f)
+        (lambda ()
+          (and (list? rows)
+               (let loop ((remaining rows) (seen '()))
+                 (or (null? remaining)
+                     (let (row (car remaining))
+                       (and (pair? row) (symbol? (car row)) (not (memq (car row) seen))
+                            (begin (validate BuildStrategyContract (cdr row)) #t)
+                            (eq? (.ref (cdr row) 'descriptor) descriptor)
+                            (loop (cdr remaining) (cons (car row) seen)))))))))
+    #t #f))
 
 (def (emit-language-build-strategy loader name port)
   (validate LanguageDevelopmentLoaderContract loader)
@@ -197,31 +213,33 @@
     (emit-build-strategy (cdr row) port)))
 
 (def (loader-shape? candidate)
-  (and (object? candidate)
-       (andmap (lambda (slot) (.slot? candidate slot))
-               '(schema descriptor language version contract capabilities .parse
-                 grammars metadata fixtures fixture-catalog tests scan-workers build-strategies))
-       (equal? (.ref candidate 'schema) +language-parser-entry-schema+)
-       (let (descriptor (.ref candidate 'descriptor))
-         (and (or (language-grammar? descriptor) (source-language? descriptor))
-              (andmap (lambda (slot)
-                        (let (value (descriptor-ref descriptor slot))
-                          (and (string? value) (positive? (string-length value))
-                               (equal? value (.ref candidate slot)))))
-                      '(language version contract))
-              (equal? (.ref candidate 'capabilities)
-                      (descriptor-capabilities descriptor))
-              (procedure? (.ref candidate '.parse))
-              (let (grammars (.ref candidate 'grammars))
-                (and (list? grammars) (memq descriptor grammars)
-                     (every (lambda (grammar)
-                              (or (language-grammar? grammar) (source-language? grammar))) grammars)))
-              (loader-metadata? (.ref candidate 'metadata) descriptor)
-              (loader-native-test-profile? candidate descriptor)
-              (with-catch (lambda (_) #f) (lambda () (loader-fixture-catalog candidate) #t))
-              (declared-test-services? (.ref candidate 'tests) descriptor)
-              (declared-scan-workers? (.ref candidate 'scan-workers) descriptor)
-              (declared-build-strategies? (.ref candidate 'build-strategies) descriptor)))))
+  => :boolean
+  (if (and (object? candidate)
+           (andmap (lambda (slot) (.slot? candidate slot))
+                   '(schema descriptor language version contract capabilities .parse
+                     grammars metadata fixtures fixture-catalog tests scan-workers build-strategies))
+           (equal? (.ref candidate 'schema) +language-parser-entry-schema+)
+           (let (descriptor (.ref candidate 'descriptor))
+             (and (or (language-grammar? descriptor) (source-language? descriptor))
+                  (andmap (lambda (slot)
+                            (let (value (descriptor-ref descriptor slot))
+                              (and (string? value) (positive? (string-length value))
+                                   (equal? value (.ref candidate slot)))))
+                          '(language version contract))
+                  (equal? (.ref candidate 'capabilities)
+                          (descriptor-capabilities descriptor))
+                  (procedure? (.ref candidate '.parse))
+                  (let (grammars (.ref candidate 'grammars))
+                    (and (list? grammars) (memq descriptor grammars)
+                         (every (lambda (grammar)
+                                  (or (language-grammar? grammar) (source-language? grammar))) grammars)))
+                  (loader-metadata? (.ref candidate 'metadata) descriptor)
+                  (loader-native-test-profile? candidate descriptor)
+                  (with-catch (lambda (_) #f) (lambda () (loader-fixture-catalog candidate) #t))
+                  (declared-test-services? (.ref candidate 'tests) descriptor)
+                  (declared-scan-workers? (.ref candidate 'scan-workers) descriptor)
+                  (declared-build-strategies? (.ref candidate 'build-strategies) descriptor))))
+    #t #f))
 
 (define-type LanguageDevelopmentLoaderContract
   (yuanxu-predicate-contract 'gerbil-parser/language-loader loader-shape?))

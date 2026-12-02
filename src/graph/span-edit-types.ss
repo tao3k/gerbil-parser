@@ -54,8 +54,8 @@
        proto: (.o)
        value-contract: SpanEditResult))
 
-(def (span-edit? value)
-  (element? SpanEdit value))
+(def (span-edit? value) => :boolean
+  (if (element? SpanEdit value) #t #f))
 
-(def (span-edit-result? value)
-  (element? SpanEditResult value))
+(def (span-edit-result? value) => :boolean
+  (if (element? SpanEditResult value) #t #f))

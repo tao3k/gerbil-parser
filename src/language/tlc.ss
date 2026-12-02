@@ -13,7 +13,7 @@
                  parse-artifact-valid?)
         (only-in ../runtime/identity sha256-text))
 
-(export +tla-plus-model-qualification-schema+
+(export tla-plus-model-receipt +tla-plus-model-qualification-schema+
         qualify-language-tlc-model
         tla-plus-model-receipt?
         tla-plus-model-receipt-admitted
@@ -30,10 +30,10 @@
    graph-depth admitted output-digest output)
   transparent: #t final: #t)
 
-(def (read-text path)
+(def (read-text (path : :string))
   (call-with-input-file path read-all-as-string))
 
-(def (decimal-prefix token)
+(def (decimal-prefix (token : :string))
   (let loop ((offset 0))
     (if (and (< offset (string-length token))
              (char-numeric? (string-ref token offset)))
@@ -41,10 +41,10 @@
       (and (> offset 0)
            (string->number (substring token 0 offset))))))
 
-(def (line-with-prefix lines prefix)
+(def (line-with-prefix (lines : :list) (prefix : :string))
   (find (lambda (line) (string-prefix? prefix line)) lines))
 
-(def (final-states-line lines)
+(def (final-states-line (lines : :list))
   ;; TLC emits intermediate Progress(...) lines with the same summary phrase.
   ;; Only the final, number-prefixed line describes the completed state space.
   (find (lambda (line)
@@ -52,7 +52,7 @@
                (string-contains line " states generated, ")))
         (reverse lines)))
 
-(def (parse-tlc-output output)
+(def (parse-tlc-output (output : :string))
   (let* ((lines (string-split output #\newline))
          (version-prefix "TLC2 Version ")
          (version-line (line-with-prefix lines version-prefix))
@@ -84,14 +84,14 @@
      (cons 'graph-depth
            (and depth (decimal-prefix (last depth)))))))
 
-(def (summary-ref summary key)
+(def (summary-ref (summary : :list) (key : :symbol))
   (let (entry (assq key summary))
     (and entry (cdr entry))))
 
-(def (natural-number? value)
-  (and (exact-integer? value) (>= value 0)))
+(def (natural-number? value) => :boolean
+  (if (and (exact-integer? value) (>= value 0)) #t #f))
 
-(def (run-command command directory)
+(def (run-command (command : :list) (directory : :string))
   (let (status #f)
     (let (output
           (run-process command
@@ -102,7 +102,7 @@
                          (set! status exit-status))))
       (values output status))))
 
-(def (call-with-tlc-temporary-directory procedure)
+(def (call-with-tlc-temporary-directory (procedure : :procedure))
   (let* ((template
           (path-expand "gerbil-parser-tlc.XXXXXX" (getenv "TMPDIR" "/tmp")))
          (directory
@@ -112,23 +112,25 @@
       (when (file-exists? directory)
         (delete-file-or-directory directory #t)))))
 
-(def (resolve-tool executable)
+(def (resolve-tool (executable : :string))
   (path-normalize
    (string-trim-eol (run-process ["which" executable]))))
 
-(def (qualification-admitted? syntax-accepted roundtrip exit-status summary)
-  (and syntax-accepted
-       roundtrip
-       (zero? exit-status)
-       (summary-ref summary 'completed)
-       (summary-ref summary 'tlc-version)
-       (natural-number? (summary-ref summary 'states-generated))
-       (natural-number? (summary-ref summary 'distinct-states))
-       (equal? (summary-ref summary 'states-left) 0)
-       (natural-number? (summary-ref summary 'graph-depth))))
+(def (qualification-admitted? (syntax-accepted : :boolean) (roundtrip : :boolean) (exit-status : :fixnum) (summary : :list)) => :boolean
+  (if (and syntax-accepted
+           roundtrip
+           (zero? exit-status)
+           (summary-ref summary 'completed)
+           (summary-ref summary 'tlc-version)
+           (natural-number? (summary-ref summary 'states-generated))
+           (natural-number? (summary-ref summary 'distinct-states))
+           (equal? (summary-ref summary 'states-left) 0)
+           (natural-number? (summary-ref summary 'graph-depth)))
+    #t #f))
 
-(def (syntax-rejection-receipt grammar model source config-source
-                               syntax-accepted roundtrip tlc workers)
+(def (syntax-rejection-receipt grammar (model : :string) (source : :string) (config-source : :string)
+                               (syntax-accepted : :boolean) (roundtrip : :boolean) (tlc : :string) (workers : :fixnum))
+  => tla-plus-model-receipt
   (make-tla-plus-model-receipt
    +tla-plus-model-qualification-schema+
    (language-grammar-contract grammar)
@@ -208,7 +210,7 @@
                   (sha256-text output)
                   output))))))))))
 
-(def (tla-plus-model-receipt->alist receipt)
+(def (tla-plus-model-receipt->alist (receipt : tla-plus-model-receipt))
   (list
    (cons 'schema (tla-plus-model-receipt-schema receipt))
    (cons 'syntax-contract

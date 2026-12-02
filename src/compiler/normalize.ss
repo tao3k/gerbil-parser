@@ -11,7 +11,7 @@
         (only-in :clan/poo/object/prototype-map
                  prototype-map prototype-map-for-each prototype-map-merge-first
                  prototype-map-ref prototype-map-put prototype-map-remove))
-(export compile-grammar
+(export effective-grammar-row normalized-grammar compile-grammar
         compile-grammar/receipt
         compile-grammar/context normalized-grammar-ir normalized-grammar-receipt
         normalized-grammar-source-map
@@ -23,10 +23,9 @@
   '(syntax-kinds terminals lexical-rules rules extras keywords
     parser-entrypoints recoveries))
 
-;; : (-> Grammar (List Grammar) (List GrammarRole))
 (def (collect-steps grammar (active '()))
   (with-list-builder (emit)
-    (def (visit grammar active)
+    (def (visit grammar (active : :list))
       (when (memq grammar active)
         (error "grammar inheritance cycle" (grammar-name grammar)))
       (let (next (cons grammar active))
@@ -35,7 +34,7 @@
         (for-each emit (grammar-composition grammar))))
     (visit grammar active)))
 
-(def (keyed-replacement existing row section key operation)
+(def (keyed-replacement existing (row : :pair) (section : :symbol) key (operation : :symbol))
   (case operation
     ((merge)
      (cond ((not existing) row)
@@ -51,7 +50,7 @@
      (unless existing (error "grammar remove target does not exist" section key))
      #f)))
 
-(def (apply-keyed-operation rows row section operation)
+(def (apply-keyed-operation (rows : :list) (row : :pair) (section : :symbol) (operation : :symbol))
   (def key (car row))
   (def existing (assoc key rows))
   (def replacement (keyed-replacement existing row section key operation))
@@ -62,12 +61,12 @@
         (else
          (map (lambda (current) (if (equal? (car current) key) replacement current)) rows))))
 
-(def (symbolic-row? row)
-  (and (pair? row) (symbol? (car row))))
+(def (symbolic-row? row) => :boolean
+  (if (and (pair? row) (symbol? (car row))) #t #f))
 
 ;; Open Roles can edit earlier rows during section lookup. Build the index
 ;; after that lookup and keep it only for the returned batch.
-(def (indexed-keyed-rows rows batch section operation)
+(def (indexed-keyed-rows (rows : :list) batch (section : :symbol) (operation : :symbol))
   (and (length>n? batch 64)
        (list? batch)
        (andmap symbolic-row? batch)
@@ -94,10 +93,10 @@
 (defstruct effective-grammar-row (row step operation role source history) final: #t)
 (defstruct normalized-grammar (ir receipt selections) final: #t)
 
-(def (normalize-keyed-table steps section source-at capture?)
+(def (normalize-keyed-table (steps : :list) (section : :symbol) source-at capture?)
   (def rows '())
   (def selections '())
-  (def (apply-row row role index operation)
+  (def (apply-row (row : :pair) role (index : :fixnum) (operation : :symbol))
     (set! rows (apply-keyed-operation rows row section operation))
     (when capture?
       (let* ((key (car row))
@@ -146,11 +145,11 @@
 
 ;;; Project only effective bindings. Removed declarations remain in the receipt,
 ;;; while a remove/reappend starts a new effective declaration history.
-(def (normalized-grammar-source-map normalized origin)
+(def (normalized-grammar-source-map (normalized : normalized-grammar) (origin : :string))
   (def selections (normalized-grammar-selections normalized))
-  (def (entries section)
+  (def (entries (section : :symbol))
     (let (entry (assq section selections)) (if entry (cdr entry) '())))
-  (def (source selected)
+  (def (source (selected : effective-grammar-row))
     (let* ((provided (or (effective-grammar-row-source selected) '()))
            (facts
             (list (cons 'componentOwner (effective-grammar-row-role selected))
@@ -184,25 +183,21 @@
                   (caddr row))))
              (entries 'syntax-kinds)))))))
 
-;; : (-> List List List)
-(def (append-flow merged edge)
+(def (append-flow (merged : :list) (edge : :list))
   (if (member edge merged)
     (error "grammar append flow already exists" edge)
     (append merged (list edge))))
 
-;; : (-> List List List)
-(def (override-flow merged edge)
+(def (override-flow (merged : :list) (edge : :list))
   (if (member edge merged) merged
       (error "grammar override flow does not exist" edge)))
 
-;; : (-> List List List)
-(def (remove-flow merged edge)
+(def (remove-flow (merged : :list) (edge : :list))
   (if (member edge merged)
     (filter (lambda (current) (not (equal? current edge))) merged)
     (error "grammar remove flow does not exist" edge)))
 
-;; : (-> List List Symbol List)
-(def (apply-flow-operation merged edge operation)
+(def (apply-flow-operation (merged : :list) (edge : :list) (operation : :symbol))
   (case operation
     ((merge) (append-unique merged edge))
     ((append) (append-flow merged edge))
@@ -210,7 +205,7 @@
     ((remove) (remove-flow merged edge))
     (else (error "unknown grammar composition operation" operation))))
 
-(def (normalize-flow steps)
+(def (normalize-flow (steps : :list))
   (foldl (lambda (step edges)
            (let ((operation (car step)) (role (cdr step)))
              (foldl
@@ -224,7 +219,7 @@
 (def (canonical value)
   (call-with-output-string (lambda (port) (write value port))))
 
-(def (step-receipt step index)
+(def (step-receipt (step : :pair) (index : :fixnum))
   (let ((operation (car step)) (role (cdr step)))
     (list
      (cons 'index index)
@@ -238,7 +233,7 @@
                      (cons section (map car rows)))))
             (append table-slots '(flow)))))))
 
-(def (grammar-composition-receipt grammar steps ir)
+(def (grammar-composition-receipt grammar (steps : :list) (ir : :list))
   (let* ((receipts (map step-receipt steps (iota (length steps))))
          (identity (sha256-text (canonical receipts))))
     (list
@@ -248,7 +243,7 @@
      (cons 'compositionDigest identity)
      (cons 'grammarIrDigest (sha256-text (canonical ir))))))
 
-(def (normalize-grammar/context grammar source-at capture?)
+(def (normalize-grammar/context grammar source-at capture?) => normalized-grammar
   (if (and (list? grammar)
            (let (row (assq 'schema grammar))
              (and row (equal? (cdr row) +grammar-ir-schema+))))
@@ -285,17 +280,17 @@
 
 ;;; The callback supplies source metadata for the actual accepted occurrence;
 ;;; it is optional because some POO values have no reader syntax association.
-(def (compile-grammar/context grammar (source-at #f))
+(def (compile-grammar/context grammar (source-at #f)) => normalized-grammar
   (normalize-grammar/context grammar source-at #t))
 
 
 (def (compile-grammar grammar)
   (let-values (((ir _receipt) (compile-grammar/receipt grammar))) ir))
 
-(def (grammar-ir-ref ir key)
+(def (grammar-ir-ref (ir : :list) (key : :symbol))
   (let (entry (assq key ir))
     (and entry (cdr entry))))
 
-(def (grammar-ir-canonical ir)
+(def (grammar-ir-canonical (ir : :list))
   (call-with-output-string
    (lambda (port) (write ir port))))

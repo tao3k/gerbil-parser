@@ -11,14 +11,15 @@
      name-kind: 'NameExpression application-kind: 'OperatorApplication close: #\> terminal-command: "QED"
      denied-commands: '("USE" "HIDE" "INSTANCE" "DEFINE" "HAVE" "TAKE" "WITNESS")
      denied-kinds: '(LocalDefinition LocalFunctionDefinition OperatorDefinition FunctionDefinition InstanceDeclaration)))
-(def (proof-policy? value)
- (with-catch (lambda (_) #f) (lambda ()
-  (and (object? value)
-       (andmap (lambda (slot) (symbol? (.ref value slot)))
-               '(proof-kind label-kind name-field body-field step-field operator-field argument-field name-kind application-kind))
-       (char? (.ref value 'close)) (string? (.ref value 'code)) (string? (.ref value 'terminal-command))
-       (list? (.ref value 'denied-commands)) (andmap string? (.ref value 'denied-commands))
-       (list? (.ref value 'denied-kinds)) (andmap symbol? (.ref value 'denied-kinds))))))
+(def (proof-policy? value) => :boolean
+ (if (with-catch (lambda (_) #f) (lambda ()
+       (and (object? value)
+            (andmap (lambda (slot) (symbol? (.ref value slot)))
+                    '(proof-kind label-kind name-field body-field step-field operator-field argument-field name-kind application-kind))
+            (char? (.ref value 'close)) (string? (.ref value 'code)) (string? (.ref value 'terminal-command))
+            (list? (.ref value 'denied-commands)) (andmap string? (.ref value 'denied-commands))
+            (list? (.ref value 'denied-kinds)) (andmap symbol? (.ref value 'denied-kinds)))))
+   #t #f))
 (define-type StructuredProofPolicyContract
   (yuanxu-predicate-contract 'gerbil-parser/structured-proof proof-policy?))
 (def (bind-structured-proof-policy profile)
@@ -40,12 +41,12 @@
     (let loop ((rest (children value)))
       (and (pair? rest) (or (first-token (car rest)) (loop (cdr rest)))))))
 
-(def (fields node name)
+(def (fields (node :~ syntax-node?) (name : :symbol))
   (filter (lambda (child)
             (and (syntax-field? child) (eq? (syntax-field-name child) name)))
           (syntax-node-children node)))
 
-(def (proof-error step reason)
+(def (proof-error (step :~ syntax-node?) (reason : :string))
   (list (cons 'schema "gerbil-parser.diagnostic.v1")
         (cons 'code code)
         (cons 'reasonKind 'parse-rejected)
@@ -59,7 +60,7 @@
          (if (syntax-node? (car rest)) (car rest)
            (or (field-node (car rest)) (loop (cdr rest)))))))
 
-(def (proof-step-level step current)
+(def (proof-step-level (step :~ syntax-node?) current)
   (let* ((name (token-lexeme (first-token (car (fields step name-field)))))
          (close (let loop ((at 1))
                   (if (char=? (string-ref name at) close-char) at (loop (+ at 1)))))
@@ -68,20 +69,21 @@
           ((equal? level "+") (+ (or current 0) 1))
           (else (string->number level)))))
 
-(def (step-command step)
+(def (step-command (step :~ syntax-node?))
   (token-lexeme (first-token (car (fields step body-field)))))
 
-(def (step-admits-proof? step)
-  (let* ((body (car (fields step body-field))) (node (field-node body)))
-    (and (not (member (step-command step)
-                     denied-commands))
-         (not (and node (memq (syntax-node-kind node)
-                             denied-kinds))))))
+(def (step-admits-proof? (step :~ syntax-node?)) => :boolean
+  (if (let* ((body (car (fields step body-field))) (node (field-node body)))
+        (and (not (member (step-command step)
+                          denied-commands))
+             (not (and node (memq (syntax-node-kind node)
+                                  denied-kinds)))))
+    #t #f))
 
 ;; Each frame is (level . closed?). A greater level attaches a subproof to
 ;; the previous step; a following sibling can only resume an open frame.
 ;; QED may itself have a subproof, so closing is delayed until the next level.
-(def (validate-proof proof)
+(def (validate-proof (proof :~ syntax-node?))
   (let (steps (map field-node (fields proof step-field)))
     (let loop ((rest steps) (stack '()) (previous #f))
       (if (null? rest)
@@ -109,7 +111,7 @@
                                (cdr frames))))
               (loop (cdr rest) next step)))))))))
 
-(def (validate-label node)
+(def (validate-label (node :~ syntax-node?))
   (let (name (field-node (car (fields node name-field))))
     (and (not
           (or (and name (eq? (syntax-node-kind name) name-kind))

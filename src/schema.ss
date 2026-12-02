@@ -27,7 +27,7 @@
     (nonterminal-vocabulary . declarations)
     (partition-conflict-origin . surviving-member)))
 
-(def (compiler-generator-metadata kind)
+(def (compiler-generator-metadata kind) => :pair
   (let (name (case kind
                 ((parser) 'gerbil-parser/lalr-generator)
                 ((declaration) 'gerbil-parser/language-declaration-generator)

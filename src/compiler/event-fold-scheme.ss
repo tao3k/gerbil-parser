@@ -13,13 +13,13 @@
         (only-in ./event-fold-scheme-statements
                  fold-scheme-statements fold-scheme-frame-statements fold-scheme-bindings fold-scheme-initial
                  current-fold-scheme-counter fold-scheme-fresh-name))
-(export event-fold-scheme-source make-event-fold-consumer)
+(export fold-consumer event-fold-scheme-source make-event-fold-consumer)
 
 ;; A declared consumer is resolved at generation. Fold effects still lower
 ;; to direct calls to a single request-local writer.
-(defstruct fold-consumer (module names) final: #t)
+(defstruct fold-consumer ((module :- :symbol) (names :- :list)) final: #t)
 
-(def (make-event-fold-consumer module make start token finish publish)
+(def (make-event-fold-consumer module make start token finish publish) => fold-consumer
   (def symbols (list make start token finish publish))
   (unless (and (symbol? module) (> (string-length (symbol->string module)) 1)
                (string-prefix? ":" (symbol->string module))
@@ -41,16 +41,16 @@
       `(rename-in (only-in ,(fold-consumer-module consumer) ,@names)
           ,@(map list names fold-consumer-imports)))))
 
-(def (validate-helper-graph helpers line finish)
+(def (validate-helper-graph (helpers : :list) (line : :list) (finish : :list))
   (def visited (make-table test: eq?))
-  (def (visit name active)
+  (def (visit (name : :symbol) (active : :list))
     (let (helper (assq name helpers))
       (unless helper (error "unknown native fold helper" name))
       (when (memq name active) (error "recursive native fold helper" name))
       (unless (table-ref visited name #f)
         (walk (caddr helper) (cons name active))
         (table-set! visited name #t))))
-  (def (walk forms active)
+  (def (walk (forms : :list) (active : :list))
     (for-each
      (lambda (form)
        (case (car form)
@@ -65,7 +65,7 @@
   ;; Reject dormant cycles too: generated products must be closed.
   (for-each (lambda (helper) (visit (car helper) '())) helpers))
 
-(def (helper-definition helper names)
+(def (helper-definition (helper : :list) (names : :list))
   (let* ((initial (cadr helper))
          (bindings (fold-scheme-bindings initial))
          (parameters (if (= (length helper) 4) (cadddr helper) '()))
@@ -104,7 +104,9 @@
     (apply fold-scheme-source-owned grammar consumer
            (snapshot-fold-data (list name root initial line finish helpers parameters)))))
 
-(def (fold-scheme-source-owned grammar consumer name root initial line finish helpers parameters)
+(def (fold-scheme-source-owned grammar consumer (name : :symbol) (root : :symbol)
+                               (initial : :list) (line : :list) (finish : :list)
+                               (helpers : :list) (parameters : :list))
   ;; Snapshot/cycle admission precedes the shared typed lowering. Both products
   ;; use the same grammar-kind checks, state types, helper arity and digest.
   (let* ((ir (event-fold-ir name grammar root initial line finish helpers parameters))

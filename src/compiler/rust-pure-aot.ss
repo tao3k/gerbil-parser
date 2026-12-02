@@ -21,7 +21,7 @@
         string-prefix? string-suffix? string-words string-in?
         string-single-ascii-uppercase? string-unsigned-at-most?)
 
-(def (rust-name-text name)
+(def (rust-name-text (name : :symbol))
   (apply string-append
          (map (lambda (char)
                 (case char
@@ -36,7 +36,7 @@
   (and (pair? expression) (symbol? (car expression))
        (assq (car expression) (current-pure-calls))))
 
-(def (compile-pure-expression expression variables result-type)
+(def (compile-pure-expression expression (variables : :list) (result-type : :string))
   (cond
    ((symbol? expression)
     (unless (assq expression variables)
@@ -309,7 +309,7 @@
                 (cdr remaining))))))
    (else (error "unsupported pure AOT expression" expression))))
 
-(def (compile-pure-body expression variables result-type)
+(def (compile-pure-body expression (variables : :list) (result-type : :string))
   (if (and (pair? expression) (eq? (car expression) 'let*))
     (let loop ((bindings (cadr expression)) (known variables)
                (statements '()))
@@ -329,7 +329,7 @@
     (rust-block '()
                 (compile-pure-expression expression variables result-type))))
 
-(def (scheme-pure->rust name parameters result expression
+(def (scheme-pure->rust (name : :symbol) (parameters : :list) (result : :string) expression
                         (known-calls '()))
   (unless (and (list? known-calls)
                (let loop ((rest known-calls) (seen '()))

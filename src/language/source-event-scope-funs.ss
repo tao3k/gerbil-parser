@@ -2,7 +2,7 @@
 (import (only-in :clan/poo/object .ref)
         (only-in ./source-event-scope-types source-event-scope?))
 (export source-event-name)
-(def (identifier-part value)
+(def (identifier-part (value : :symbol))
   (apply string-append
     (map (lambda (byte)
            (let (digits (number->string byte 16))

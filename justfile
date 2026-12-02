@@ -6,7 +6,7 @@ gerbil_test_launcher := if env('GERBIL_PATH', '') == '' { 'gerbil env gxi' } els
 # The same Gerbil helper owner used by CI supplies absolute test-module imports.
 # Gerbil owns helper compilation through its declared build spec.
 build-test-support: build-test-driver build-ffi-tests
-    {{ gerbil_test_launcher }} -:max-heap=2G,debug=q t/support/qualification/build-test-support.ss compile
+    {{ gerbil_test_launcher }} -:max-heap=3G,debug=q t/support/qualification/build-test-support.ss compile
 
 test-file path:
     timeout --signal=TERM --kill-after=5s 120s gerbil {{ gerbil_test_runtime_options }} test -v 3 "{{ path }}"

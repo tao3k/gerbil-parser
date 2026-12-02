@@ -43,7 +43,7 @@
       (string->utf8 line))))
 
 
-(def (line-starts-with-ascii-ci? (line : :string) (prefix : :string)
+(def (line-starts-with-ascii-ci? line prefix
                                   (actual (fold-line-bytes line))
                                   (expected (string->utf8 prefix))
                                   (from 0) (until (u8vector-length actual))) => :boolean
@@ -71,7 +71,7 @@
                (= (u8vector-ref bytes cursor) boundary))
         (- cursor from) 0))))
 
-(def (fold-line-blank? (line : :string) (bytes (fold-line-bytes line))
+(def (fold-line-blank? line (bytes (fold-line-bytes line))
                       (from 0) (until (u8vector-length bytes))) => :boolean
   (byte-span-all? bytes from until fold-space-byte?))
 
@@ -81,7 +81,7 @@
 (def (fold-horizontal-byte? byte) => :boolean
   (if (memv byte '(9 32)) #t #f))
 
-(def (fold-line-prefix-boundary? (line : :string) (prefix : :string) (marker? : :boolean)
+(def (fold-line-prefix-boundary? line prefix (marker? : :boolean)
                                  (bytes (fold-line-bytes line))
                                  (expected (string->utf8 prefix))
                                  (from 0) (end (u8vector-length bytes))) => :boolean
@@ -107,7 +107,7 @@
           (memv byte '(45 95)))
     #t #f))
 
-(def (fold-line-has-key-after-prefix? (line : :string) (prefix : :string)
+(def (fold-line-has-key-after-prefix? line prefix
                                       (bytes (fold-line-bytes line))
                                       (expected (string->utf8 prefix))
                                       (from 0) (end (u8vector-length bytes))) => :boolean
@@ -118,7 +118,7 @@
                     (= (u8vector-ref bytes cursor) 58)))))
     #t #f))
 
-(def (fold-line-has-word-after-prefix? (line : :string) (prefix : :string)
+(def (fold-line-has-word-after-prefix? line prefix
                                        (bytes (fold-line-bytes line))
                                        (expected (string->utf8 prefix))
                                        (from 0) (end (u8vector-length bytes))) => :boolean

@@ -147,7 +147,7 @@
 
 ;;; Cardinality is capped at two: semantic fields distinguish empty,
 ;;; singleton and multiple children, not the total length of a sequence.
-(def (recognition-sequence-arity sequence) => :fixnum
+(def (recognition-sequence-arity sequence)
   (cond
    ((recognition-sequence-position-view? sequence)
     (recognition-sequence-arity (recognition-sequence-position-view-value sequence)))

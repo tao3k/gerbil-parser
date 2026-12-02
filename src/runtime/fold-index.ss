@@ -9,7 +9,7 @@
    (parent :- :fixnum) (cursor :- :fixnum) sealed? navigation?)
   final: #t)
 
-(def (make-fold-index (bytes : :u8vector) digest (navigation? #t))
+(def (make-fold-index (bytes :- :u8vector) digest (navigation? #t))
   => fold-index-owner
   (let (size (u8vector-length bytes))
     (unless (fx< size absent) (error "source exceeds u32 Fold index"))
@@ -38,7 +38,7 @@
     (fold-index-owner-used-set! owner (fx+ id 1))
     id))
 
-(def (fold-index-start! (owner : fold-index-owner) (kind : :fixnum)) => fold-index-owner
+(def (fold-index-start! (owner :- fold-index-owner) (kind :- :fixnum)) => fold-index-owner
   (let ((parent (fold-index-owner-parent owner))
         (position (fold-index-owner-cursor owner)))
     (when (or (fold-index-owner-sealed? owner)
@@ -56,7 +56,7 @@
         (fold-index-owner-used-set! owner 1))))
   owner)
 
-(def (fold-index-token! (owner : fold-index-owner) (kind : :fixnum) start end) => fold-index-owner
+(def (fold-index-token! (owner :- fold-index-owner) (kind :- :fixnum) start end) => fold-index-owner
   (unless (and (fx< (fold-index-owner-parent owner) absent)
                (fixnum? start) (fixnum? end)
                (fx= start (fold-index-owner-cursor owner)) (fx< start end)
@@ -67,7 +67,7 @@
   (fold-index-owner-cursor-set! owner end)
   owner)
 
-(def (fold-index-finish! (owner : fold-index-owner)) => fold-index-owner
+(def (fold-index-finish! (owner :- fold-index-owner)) => fold-index-owner
   (let* ((id (fold-index-owner-parent owner)) (rows (fold-index-owner-rows owner)))
     (unless (fx< id absent) (error "Fold index finish lacks an owner"))
     (let (offset (fx* id row-width))
@@ -77,7 +77,7 @@
       (fold-index-owner-parent-set! owner (##u32vector-ref rows (fx+ offset 1)))))
   owner)
 
-(def (fold-index-publish! (owner : fold-index-owner)) => :vector
+(def (fold-index-publish! (owner :- fold-index-owner)) => :vector
   (unless (and (not (fold-index-owner-sealed? owner)) (fx> (fold-index-owner-used owner) 0)
                (fx= (fold-index-owner-parent owner) absent)
                (fx= (fold-index-owner-cursor owner) (fold-index-owner-size owner)))

@@ -294,7 +294,7 @@
 ;;; branch per literal.  Capability checks run only while preparing interned LR
 ;;; lexical modes, so SRFI-1's maintained list search avoids code-size growth
 ;;; without entering the source-scanning hot path.
-(def (lexical-literal-admitted? (literal : :string) (items : :list) (case-insensitive? : :boolean)) => :boolean
+(def (lexical-literal-admitted? (literal :- :string) (items :- :list) (case-insensitive? :- :boolean)) => :boolean
   (if (member literal items (if case-insensitive? string-ci=? string=?)) #t #f))
 
 ;;; AOT capability predicate for literal-producing lexical algebra. Runtime
@@ -338,8 +338,8 @@
 ;;; interned LR mode; the scanner remains the ordinary generated lexical rule.
 ;;; Literal rules share construction code; their trie scanning remains unchanged.
 ;;; These predicates run during mode preparation, outside token traversal.
-(def (make-generated-literal-rule (name : :symbol) (literals : :list) (rank : :fixnum)
-                                  (extras : :list) (case-insensitive? : :boolean)) => :vector
+(def (make-generated-literal-rule (name :- :symbol) (literals :- :list) (rank :- :fixnum)
+                                  (extras :- :list) (case-insensitive? :- :boolean)) => :vector
   (vector
    (lambda (terminals)
      (or (not terminals) (memq name extras)

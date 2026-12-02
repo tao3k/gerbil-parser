@@ -36,7 +36,7 @@
 ;;; Position views share the semantic subtree. Collapse repeated moves of the
 ;;; same view so successive edits do not retain a chain of source snapshots.
 (defstruct recognition-relocation (value delta) transparent: #t final: #t)
-(def (relocate-recognition-value value (delta : :fixnum) (force? #f))
+(def (relocate-recognition-value value (delta :- :fixnum) (force? #f))
   (cond
    ((recognition-relocation? value)
     (make-recognition-relocation (recognition-relocation-value value)
@@ -131,10 +131,10 @@
                 (+ byte (cond ((< code #x80) 1) ((< code #x800) 2)
                               ((< code #x10000) 3) (else 4))) index))))))
 
-(def (recognition-source-text (source : recognition-source))
+(def (recognition-source-text (source :- recognition-source))
   (string-copy (recognition-source-owned-text source)))
 
-(def (recognition-source-offset (source : recognition-source) character)
+(def (recognition-source-offset (source :- recognition-source) character)
   (unless (and (exact-integer? character) (<= 0 character)
                (<= character (string-length (recognition-source-owned-text source))))
     (error "recognition boundary outside admitted source" character))
@@ -142,13 +142,13 @@
     (if index (vector-ref index character)
       (+ (recognition-source-origin source) character))))
 
-(def (recognition-source-token (source : recognition-source) (kind : :symbol) (start : :fixnum) (end : :fixnum))
+(def (recognition-source-token (source :- recognition-source) (kind :- :symbol) (start :- :fixnum) (end :- :fixnum))
   (unless (<= start end) (error "reversed recognition token bounds" start end))
   (let ((begin (recognition-source-offset source start))
         (finish (recognition-source-offset source end)))
     (make-token kind (substring (recognition-source-owned-text source) start end) begin finish)))
 
-(def (recognition-source-node (source : recognition-source) (kind : :symbol) (start : :fixnum) (end : :fixnum) (children : :list))
+(def (recognition-source-node (source :- recognition-source) (kind :- :symbol) (start :- :fixnum) (end :- :fixnum) (children :- :list))
   => recognition-node
   (unless (<= start end) (error "reversed recognition node bounds" start end))
   (make-recognition-node kind (recognition-source-offset source start)

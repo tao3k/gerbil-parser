@@ -18,7 +18,7 @@
   (ascii-literals literals tokens eof layout-start layout-next casefold-literals)
   transparent: #t final: #t)
 
-(def (index-action-entries (entries : :list))
+(def (index-action-entries (entries :- :list))
   (if (<= (length entries) 8)
     entries
     (let (index (make-table test: equal?))
@@ -29,7 +29,7 @@
        entries)
       index)))
 
-(def (index-action-row/with-casefold (row : :list) casefold-index) => lr-action-row
+(def (index-action-row/with-casefold (row :- :list) casefold-index) => lr-action-row
   (let ((ascii-literals #f) (literals '()) (tokens '()) (eof #f)
         (layout-start '()) (layout-next '()))
     (for-each
@@ -70,7 +70,7 @@
 
 ;;; One grammar vocabulary is shared by every state; row lookup still admits
 ;;; only that state's original entry and therefore retains first duplicates.
-(def (prepare-casefold-literals (rows : :list))
+(def (prepare-casefold-literals (rows :- :list))
   (let (entries '())
     (for-each
      (lambda (row)
@@ -80,9 +80,9 @@
             (when (and (eq? (cadr terminal) 'literal) (string? (caddr terminal)))
               (set! entries (cons (cons (caddr terminal) (caddr terminal)) entries))))) row)) rows)
     (and (pair? entries) (make-literal-trie entries))))
-(def (index-action-row (row : :list)) => lr-action-row
+(def (index-action-row (row :- :list)) => lr-action-row
   (index-action-row/with-casefold row (prepare-casefold-literals (list row))))
-(def (index-action-rows (rows : :vector) (case-insensitive? : :boolean))
+(def (index-action-rows (rows :- :vector) (case-insensitive? :- :boolean))
   (let* ((trie (and case-insensitive? (prepare-casefold-literals (vector->list rows))))
          (result (make-vector (vector-length rows))))
     (let loop ((index 0))
@@ -106,7 +106,7 @@
       (and found (cdr found)))
     (table-ref index key #f)))
 
-(def (lookup-literal-action-entry (row : lr-action-row) literal)
+(def (lookup-literal-action-entry (row :- lr-action-row) literal)
   (if (and (string? literal)
            (= (string-length literal) 1)
            (< (char->integer (string-ref literal 0)) 128))
@@ -118,7 +118,7 @@
 ;;; ASCII case conversion is length preserving. Failed prefixes cannot become
 ;;; a declared literal. Non-ASCII input delegates to the original whole-string
 ;;; Unicode conversion, including mappings that do not preserve character count.
-(def (lookup-casefolded-literal/at (row : lr-action-row) node (source : :string) (index : :fixnum) (width : :fixnum))
+(def (lookup-casefolded-literal/at (row :- lr-action-row) node (source :- :string) (index :- :fixnum) (width :- :fixnum))
   (if (= index width)
     (let (literal (literal-trie-terminal node))
       (and literal (lookup-literal-action-entry row literal)))
@@ -128,13 +128,13 @@
         (let (child (literal-trie-child node
                      (integer->char (if (<= 97 code 122) (- code 32) code))))
           (and child (lookup-casefolded-literal/at row child source (+ index 1) width)))))))
-(def (lookup-casefolded-literal-action-entry (row : lr-action-row) source)
+(def (lookup-casefolded-literal-action-entry (row :- lr-action-row) source)
   (let (trie (lr-action-row-casefold-literals row))
     (and trie (lr-action-row-has-literals? row) (string? source)
          (lookup-casefolded-literal/at row trie source 0 (string-length source)))))
 
-(def (lookup-layout-start-action-entry (row : lr-action-row) literal)
+(def (lookup-layout-start-action-entry (row :- lr-action-row) literal)
   (lookup-action-entry (lr-action-row-layout-start row) literal))
 
-(def (lookup-layout-next-action-entry (row : lr-action-row) literal)
+(def (lookup-layout-next-action-entry (row :- lr-action-row) literal)
   (lookup-action-entry (lr-action-row-layout-next row) literal))

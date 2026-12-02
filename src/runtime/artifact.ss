@@ -48,17 +48,17 @@
         event-start
         event-end)
 
-(def (parse-artifact-ref (artifact : :list) (key : :symbol))
+(def (parse-artifact-ref (artifact :- :list) (key :- :symbol))
   (alet (entry (assq key artifact))
     (cdr entry)))
 
-(def (parse-artifact-events (artifact : :list))
+(def (parse-artifact-events (artifact :- :list))
   (parse-artifact-ref artifact 'events))
 
-(def (parse-artifact-status (artifact : :list))
+(def (parse-artifact-status (artifact :- :list))
   (parse-artifact-ref artifact 'status))
 
-(def (parse-artifact-success? (artifact : :list)) => :boolean
+(def (parse-artifact-success? (artifact :- :list)) => :boolean
   (if (eq? (parse-artifact-status artifact) 'accepted) #t #f))
 
 (def (event-kind event)
@@ -75,11 +75,11 @@
 (def (token-event? event) => :boolean
   (if (every-of +token-event-predicates+ event) #t #f))
 
-(def (token-event-id (event : :vector)) (vector-ref event 1))
-(def (token-event-token-kind (event : :vector)) (vector-ref event 2))
-(def (token-event-lexeme (event : :vector)) (vector-ref event 3))
+(def (token-event-id (event :- :vector)) (vector-ref event 1))
+(def (token-event-token-kind (event :- :vector)) (vector-ref event 2))
+(def (token-event-lexeme (event :- :vector)) (vector-ref event 3))
 
-(def (event-offset (offsets : :list) event)
+(def (event-offset (offsets :- :list) event)
   (alet (entry (assq (event-kind event) offsets))
     (vector-ref event (cdr entry))))
 
@@ -95,7 +95,7 @@
 (def (event-end event)
   (event-offset +event-end-offsets+ event))
 
-(def (make-token-event (id : :fixnum) (source-token :~ token?)) => :vector
+(def (make-token-event (id :- :fixnum) (source-token :~ token?)) => :vector
   (vector 'token id
           (token-kind source-token)
           (token-lexeme source-token)
@@ -203,7 +203,7 @@
         (emit (make-token-event id (car rest)))
         (loop (cdr rest) (+ id 1))))))
 
-(def (artifact (grammar-digest : :string) (source : :string) (status : :symbol)
+(def (artifact (grammar-digest :- :string) (source :- :string) (status :- :symbol)
                (events :- :list) (diagnostics :- :list) (source-bytes #f))
   (let (bytes (or source-bytes
                  (with-parser-cost-stage 'artifact-source-encoding (string->utf8 source))))
@@ -326,7 +326,7 @@
 
 ;;; Assemble already canonical events from a committed generated path.
 (def (make-success-parse-artifact/canonical-events
-      (grammar-digest : :string) (source : :string) (events :- :list) (source-bytes : :u8vector))
+      (grammar-digest :- :string) (source :- :string) (events :- :list) (source-bytes :- :u8vector))
   (artifact grammar-digest source 'accepted events '() source-bytes))
 
 ;;; Named raw descriptors remain available for inspection. The generated HCL
@@ -412,8 +412,8 @@
 
 ;;; A certified same-width edit changes exactly one token event. The unchanged
 ;;; suffix remains shared, including node and field events.
-(def (make-same-width-token-artifact (old-artifact : :list) (source : :string)
-                                     (token-id : :fixnum) (source-token :~ token?))
+(def (make-same-width-token-artifact (old-artifact :- :list) (source :- :string)
+                                     (token-id :- :fixnum) (source-token :~ token?))
   (unless (parse-artifact-success? old-artifact)
     (error "token event reuse requires an accepted artifact"))
   (let (events
@@ -435,9 +435,9 @@
 
 ;;; Preserve the event topology while rebasing offsets after one token whose
 ;;; byte width changed. Event boundaries inside a token are not admissible.
-(def (make-shifted-token-artifact (old-artifact : :list) (source : :string)
-                                  (token-id : :fixnum) (token-start : :fixnum)
-                                  (token-end : :fixnum) (source-token :~ token?) (delta : :fixnum))
+(def (make-shifted-token-artifact (old-artifact :- :list) (source :- :string)
+                                  (token-id :- :fixnum) (token-start :- :fixnum)
+                                  (token-end :- :fixnum) (source-token :~ token?) (delta :- :fixnum))
   (unless (parse-artifact-success? old-artifact)
     (error "shifted token reuse requires an accepted artifact"))
   (let ((replaced? #f) (shared 0))
@@ -493,7 +493,7 @@
 ;;; Each old token boundary in a certified window has one new boundary. LR
 ;;; reductions can only place node and field boundaries at token boundaries,
 ;;; so the event topology remains valid when their offsets are remapped.
-(def (token-groups-match? (groups : :list) (tokens :- :list)) => :boolean
+(def (token-groups-match? (groups :- :list) (tokens :- :list)) => :boolean
   (if (let groups-loop ((groups groups) (tokens tokens))
         (if (null? groups) (null? tokens)
           (let group-loop ((group (car groups)) (tokens tokens))
@@ -503,8 +503,8 @@
              (else (group-loop (cdr group) (cdr tokens)))))))
     #t #f))
 
-(def (make-certified-window-artifact (old-artifact : :list) (source : :string) (first-id : :fixnum)
-                                      old-window (new-window : :list) (delta : :fixnum)
+(def (make-certified-window-artifact (old-artifact :- :list) (source :- :string) (first-id :- :fixnum)
+                                      old-window (new-window :- :list) (delta :- :fixnum)
                                       (assigned #f) (boundaries #f))
   (unless (and (parse-artifact-success? old-artifact)
                (pair? old-window)
@@ -602,7 +602,7 @@
                  source 'accepted events '())
        shared))))
 
-(def (make-failure-parse-artifact (grammar-digest : :string) (source : :string)
+(def (make-failure-parse-artifact (grammar-digest :- :string) (source :- :string)
                                   (tokens :- :list) diagnostic)
   (let (value
         (artifact grammar-digest source 'rejected
@@ -617,7 +617,7 @@
            (string=? (substring value 0 7) "sha256:"))
     #t #f))
 
-(def (require-event-shape event (length : :fixnum))
+(def (require-event-shape event (length :- :fixnum))
   (unless (and (vector? event) (= (vector-length event) length))
     (error "invalid CST event shape" event)))
 
@@ -752,7 +752,7 @@
           diagnostics)))
       source)))
 
-(def (source-lexeme-at? (source : :string) (offset : :fixnum) (lexeme : :string)) => :boolean
+(def (source-lexeme-at? (source :- :string) (offset :- :fixnum) (lexeme :- :string)) => :boolean
   ;; Callers prove containment first. Compare characters directly, without a
   ;; temporary substring or encoding; byte coverage is checked independently.
   (let (width (string-length lexeme))

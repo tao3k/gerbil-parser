@@ -22,7 +22,7 @@
 ;;; or the production's lookahead boundary when no later value has a start.
 ;;; Forward executors build this suffix index only upon encountering an empty
 ;;; marked operand; the reverse stack already has the following children.
-(def (source-operand-offsets (width : :fixnum) (items : :list) (offset : :fixnum) (start : :procedure))
+(def (source-operand-offsets (width :- :fixnum) (items :- :list) (offset :- :fixnum) (start :- :procedure))
   (let (offsets (make-vector width))
     (let fill ((index 0) (rest items))
       (when (fx< index width)
@@ -38,9 +38,9 @@
 ;;; Canonical operands remain diagnostic data. Preparation stages the finite
 ;;; backend/action dispatch once; request calls receive their own offset and
 ;;; fragment constructor. An absent step is the identity operand.
-(def (event-field-kernel (name : :symbol)) => :procedure
+(def (event-field-kernel (name :- :symbol)) => :procedure
   (lambda (value offset _constructor) (event-children-field name value offset)))
-(def (event-alias-kernel (name : :symbol)) => :procedure
+(def (event-alias-kernel (name :- :symbol)) => :procedure
   (lambda (value offset _constructor) (event-children-alias name value offset)))
 
 ;;; Semantic families are native prototypes. Library extensions inherit and
@@ -68,7 +68,7 @@
               (backend (prototype EventSemantics.)) (kind (eql 'alias)))
   event-alias-kernel)
 
-(def (prepare-operand-actions (field : :procedure) (alias : :procedure) (actions : :list))
+(def (prepare-operand-actions (field :- :procedure) (alias :- :procedure) (actions :- :list))
   (and (pair? actions)
        (let* ((action (car actions))
               (first (case (car action)
@@ -80,7 +80,7 @@
              (remaining (first value offset constructor) offset constructor))
            first))))
 
-(def (prepare-reduction-plan (field : :procedure) (alias : :procedure) production)
+(def (prepare-reduction-plan (field :- :procedure) (alias :- :procedure) production)
   (let* ((operands (production-rhs production))
          (plan (make-vector (length operands))))
     (let loop ((operands operands) (index 0))
@@ -97,7 +97,7 @@
     (make-lr-operand-semantics
       (select-lr-action-factory selected 'field)
       (select-lr-action-factory selected 'alias))))
-(def (prepare-lr-reduction-plans backend (table : :vector))
+(def (prepare-lr-reduction-plans backend (table :- :vector))
   (let (selected (if (lr-operand-semantics? backend) backend
                     (prepare-lr-operand-semantics backend)))
     (vector-map/index
@@ -127,9 +127,9 @@
                            input)))
              (loop (fx- index 1) advance (recognition-sequence-append value children)))
            children))))))
-(def (reduce-lr-stack-plan (actions : :vector) (stack : :list) (offset : :fixnum))
+(def (reduce-lr-stack-plan (actions :- :vector) (stack :- :list) (offset :- :fixnum))
   (reduce-lr-cursor-plan actions offset (cursor stack (car cursor) (cdr cursor))))
-(def (reduce-lr-vector-plan (actions : :vector) (storage : :vector) (top : :fixnum) (offset : :fixnum))
+(def (reduce-lr-vector-plan (actions :- :vector) (storage :- :vector) (top :- :fixnum) (offset :- :fixnum))
   (reduce-lr-cursor-plan actions offset
     (cursor top (vector-ref storage (fx- cursor 1)) (fx- cursor 1))))
 

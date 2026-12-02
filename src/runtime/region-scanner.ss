@@ -18,9 +18,9 @@
         ((string? value) (string-copy value))
         (else value)))
 
-(def (region-plan-specification (plan : region-plan)) (copy-data (region-plan-data plan)))
+(def (region-plan-specification (plan :- region-plan)) (copy-data (region-plan-data plan)))
 
-(def (unique? (rows : :list) (key : :procedure)) => :boolean
+(def (unique? (rows :- :list) (key :- :procedure)) => :boolean
   (if (let loop ((rest rows) (seen '()))
         (or (null? rest)
             (let (value (key (car rest)))
@@ -53,7 +53,7 @@
            (unique? (cadr spec) car))
     #t #f))
 
-(def (prepare-pair-index (pairs : :list)) => :pair
+(def (prepare-pair-index (pairs :- :list)) => :pair
   ;; Buckets retain the owned declaration rows and their stable ordering.
   ;; Most input characters have no opener candidate; they need no prefix walk.
   (let ((ascii (make-vector 128 '())) (wide (make-hash-table-eqv)))
@@ -73,7 +73,7 @@
                       (make-literal-end-scanner (car owned))
                       (prepare-pair-index (caddr owned)))))
 
-(def (source-prefix-at? (source : :string) at (text : :string)) => :boolean
+(def (source-prefix-at? (source :- :string) at (text :- :string)) => :boolean
   (let ((width (string-length text)) (limit (string-length source)))
     (if (and (exact-integer? at) (<= 0 at) (<= (+ at width) limit)
              (let loop ((index 0))
@@ -82,11 +82,11 @@
                         (loop (+ index 1))))))
       #t #f)))
 
-(def (region-plan-operator (plan : region-plan) (source : :string) (start : :fixnum))
+(def (region-plan-operator (plan :- region-plan) (source :- :string) (start :- :fixnum))
   (let (end ((region-plan-operators plan) source start))
     (and end (substring source start end))))
 
-(def (pair-at (plan : region-plan) (source : :string) at (allowed #f))
+(def (pair-at (plan :- region-plan) (source :- :string) at (allowed #f))
   (and (not (null? allowed)) (exact-integer? at) (<= 0 at) (< at (string-length source))
        (let* ((index (region-plan-pair-index plan))
               (code (char->integer (string-ref source at)))
@@ -106,15 +106,15 @@
 ;;; stack cells; only the active pair frame's depth changes in place. No frame
 ;;; escapes into the source cache, which stores completed numeric endpoints.
 ;;; There is no recursive call on source nesting or source-prefix substring.
-(def (cached-pair-end ends (start : :fixnum) row)
+(def (cached-pair-end ends (start :- :fixnum) row)
   (and ends (let (entries (hash-get (vector-ref ends 1) row)) (and entries (hash-get entries start)))))
-(def (cache-pair-end! (ends : :vector) (start : :fixnum) row (end : :fixnum))
+(def (cache-pair-end! (ends :- :vector) (start :- :fixnum) row (end :- :fixnum))
   (let (entries (or (hash-get (vector-ref ends 1) row)
                    (let (table (make-hash-table-eqv)) (hash-put! (vector-ref ends 1) row table) table)))
     (hash-put! entries start end)))
-(def (pair-frame (row : :pair) (depth : :fixnum) (start : :fixnum) (scopes : :list)) => :vector
+(def (pair-frame (row :- :pair) (depth :- :fixnum) (start :- :fixnum) (scopes :- :list)) => :vector
   (vector 'pair row depth start (let (entry (assoc (car row) scopes)) (and entry (cdr entry)))))
-(def (region-match (plan : region-plan) (source : :string) (start : :fixnum) (frames : :list) (word? : :boolean) (ends #f) (scopes '()))
+(def (region-match (plan :- region-plan) (source :- :string) (start :- :fixnum) (frames :- :list) (word? :- :boolean) (ends #f) (scopes '()))
   (def (close! frame end)
     (when ends
       (if (eq? (vector-ref frame 0) 'quote)
@@ -171,18 +171,18 @@
            (quote-row (loop (+ at 1) (list (vector 'quote quote-row at))))
            (else (loop (+ at 1) '())))))))))
 
-(def (region-plan-end (plan : region-plan) (source : :string) start)
+(def (region-plan-end (plan :- region-plan) (source :- :string) start)
   (and (exact-integer? start) (<= 0 start) (< start (string-length source))
        (region-match plan source start '() #t)))
 
-(def (region-plan-quote-end (plan : region-plan) (source : :string) start delimiter)
+(def (region-plan-quote-end (plan :- region-plan) (source :- :string) start delimiter)
   (let (row (assv delimiter (region-plan-quotes plan)))
     (unless (and row (exact-integer? start) (<= 0 start) (< start (string-length source))
                  (char=? delimiter (string-ref source start)))
       (error "invalid declared quote entry" start delimiter))
     (region-match plan source (+ start 1) (list (vector 'quote row start)) #f)))
 
-(def (region-plan-pair-end (plan : region-plan) (source : :string) start)
+(def (region-plan-pair-end (plan :- region-plan) (source :- :string) start)
   (let (row (pair-at plan source start))
     (unless row (error "missing declared region opener" start))
     (region-match plan source (+ start (string-length (car row)))
@@ -206,7 +206,7 @@
   (make-region-source plan (string-copy text)
                       (vector (make-hash-table-eqv) (make-hash-table-eq)) (copy-data scopes)))
 
-(def (region-source-quote-end (source : region-source) start delimiter)
+(def (region-source-quote-end (source :- region-source) start delimiter)
   (let* ((plan (region-source-plan source)) (text (region-source-text source))
          (row (assv delimiter (region-plan-quotes plan))))
     (unless (and row (exact-integer? start) (<= 0 start) (< start (string-length text))
@@ -216,7 +216,7 @@
         (region-match plan text (+ start 1) (list (vector 'quote row start)) #f
                       (region-source-ends source) (region-source-scopes source)))))
 
-(def (region-source-pair-end (source : region-source) start)
+(def (region-source-pair-end (source :- region-source) start)
   (let* ((plan (region-source-plan source)) (text (region-source-text source))
          (row (and (exact-integer? start) (pair-at plan text start))))
     (unless row (error "missing declared region opener" start))

@@ -62,21 +62,21 @@
 (defstruct delimiter-queue (front rear) transparent: #t final: #t)
 (def +empty-delimiter-queue+ (make-delimiter-queue '() '()))
 
-(def (delimiter-queue-empty? (queue : delimiter-queue)) => :boolean
+(def (delimiter-queue-empty? (queue :- delimiter-queue)) => :boolean
   (if (and (null? (delimiter-queue-front queue))
            (null? (delimiter-queue-rear queue)))
     #t #f))
 
-(def (delimiter-queue-list (queue : delimiter-queue))
+(def (delimiter-queue-list (queue :- delimiter-queue))
   (append (delimiter-queue-front queue) (reverse (delimiter-queue-rear queue))))
 
-(def (delimiter-queue-enqueue (queue : delimiter-queue) obligation) => delimiter-queue
+(def (delimiter-queue-enqueue (queue :- delimiter-queue) obligation) => delimiter-queue
   (unless (delimiter-obligation? obligation)
     (error "invalid deferred delimiter obligation" obligation))
   (make-delimiter-queue (delimiter-queue-front queue)
                         (cons obligation (delimiter-queue-rear queue))))
 
-(def (delimiter-queue-take (queue : delimiter-queue))
+(def (delimiter-queue-take (queue :- delimiter-queue))
   (when (delimiter-queue-empty? queue) (error "empty deferred delimiter queue"))
   (let* ((front (delimiter-queue-front queue))
          (rear (delimiter-queue-rear queue))
@@ -84,7 +84,7 @@
     (values (car ready)
             (make-delimiter-queue (cdr ready) (if (null? front) '() rear)))))
 
-(def (ir-ref (ir : :list) (key : :symbol))
+(def (ir-ref (ir :- :list) (key :- :symbol))
   (let (row (assq key ir)) (and row (cdr row))))
 
 (def (canonical value)
@@ -102,7 +102,7 @@
 
 ;;; Trie construction pays off for larger catalogs scanned over longer sources.
 ;;; Keep small catalogs and short one-shot inputs on the linear path.
-(def (trie-matcher? matcher (source-length : :fixnum)) => :boolean
+(def (trie-matcher? matcher (source-length :- :fixnum)) => :boolean
   (if (and (>= source-length 64)
            (match matcher
              (['literals values] (>= (length values) 128))
@@ -126,14 +126,14 @@
 
 ;;; Region/guard configuration owns expensive prepared indexes. Source, mode
 ;;; and delimiter state remain executor arguments; rule policy is never interned.
-(def (prepare-rule-matcher matcher (cache : :table))
+(def (prepare-rule-matcher matcher (cache :- :table))
   (or (table-ref cache matcher #f)
       (let* ((prepared (lower-rule-matcher matcher))
              (plan (make-contextual-matcher-plan prepared (prepare-matcher prepared))))
         (table-set! cache matcher plan)
         plan)))
 
-(def (decode-rule row (source-length : :fixnum) (cache : :table) (positions : :list) cells)
+(def (decode-rule row (source-length :- :fixnum) (cache :- :table) (positions :- :list) cells)
   (match row
     ([name mode form matcher rank action]
      ;; Stage record construction with lexical rule metadata, without a closure
@@ -164,7 +164,7 @@
        (else (finish matcher (prepare-matcher matcher)))))
     (else (error "invalid contextual scanner rule" row))))
 
-(def (index-rules (rows : :list) (source-length : :fixnum) (prefix-index? #f) (matcher-cache (make-table test: equal?)) (positions '()) (cells #f))
+(def (index-rules (rows :- :list) (source-length :- :fixnum) (prefix-index? #f) (matcher-cache (make-table test: equal?)) (positions '()) (cells #f))
   (let (index (make-table test: eq?))
     (for-each
      (lambda (row)
@@ -184,13 +184,13 @@
 ;;; opcode families remain universal candidates, retaining their executor and
 ;;; source-order tie/ambiguity semantics. No candidate list is built per token.
 (defstruct first-character-rules (ascii wide alpha other) final: #t)
-(def (literal-first-characters (items : :list))
+(def (literal-first-characters (items :- :list))
   (if (any (lambda (value) (zero? (string-length value))) items)
     'any
     (let (characters (make-table test: eqv?))
       (for-each (lambda (value) (table-set! characters (string-ref value 0) #t)) items)
       characters)))
-(def (rule-first-characters (rule : runtime-scan-rule))
+(def (rule-first-characters (rule :- runtime-scan-rule))
   (match (runtime-scan-rule-matcher rule)
     (['literal value] (literal-first-characters (list value)))
     (['literals values] (literal-first-characters values))
@@ -200,7 +200,7 @@
     (['horizontal-whitespace+] 'horizontal)
     ((or ['newline] ['newline-one]) 'newline)
     (else 'any)))
-(def (first-character-admits? hint (character : :char)) => :boolean
+(def (first-character-admits? hint (character :- :char)) => :boolean
   (if (case hint
         ((any) #t)
         ((identifier) (identifier-start? character))
@@ -208,13 +208,13 @@
         ((newline) (newline? character))
         (else (table-ref hint character #f)))
     #t #f))
-(def (merge-ordered-rule-references (left : :list) (right : :list))
+(def (merge-ordered-rule-references (left :- :list) (right :- :list))
   (cond ((null? left) right)
         ((null? right) left)
         ((< (caar left) (caar right))
          (cons (car left) (merge-ordered-rule-references (cdr left) right)))
         (else (cons (car right) (merge-ordered-rule-references left (cdr right))))))
-(def (prepare-first-character-rules (rules : :list)) => first-character-rules
+(def (prepare-first-character-rules (rules :- :list)) => first-character-rules
   (let* ((references (map cons (iota (length rules)) rules))
          (hints (map (lambda (reference)
                        (cons reference (rule-first-characters (cdr reference)))) references))
@@ -251,7 +251,7 @@
                                (if (identifier-start? character) alpha other) specific)))))
      (table->list wide))
     (make-first-character-rules ascii wide (map cdr alpha) (map cdr other))))
-(def (first-character-candidates (index : first-character-rules) (character : :char))
+(def (first-character-candidates (index :- first-character-rules) (character :- :char))
   (let (code (char->integer character))
     (if (< code 128)
       (vector-ref (first-character-rules-ascii index) code)
@@ -260,7 +260,7 @@
             (first-character-rules-alpha index)
             (first-character-rules-other index))))))
 
-(def (index-cells/hash (cells : :list))
+(def (index-cells/hash (cells :- :list))
   (let ((index (make-table test: equal?))
         (missing (gensym 'missing-cell)))
     (for-each
@@ -295,7 +295,7 @@
 ;;; Factor the composite key into mode/position indexes and short form rows.
 ;;; Multiple rows and at most eight forms bound row search. Single rows, wide
 ;;; form catalogs, and structural keys retain the original hash path.
-(def (index-cells (cells : :list))
+(def (index-cells (cells :- :list))
   (if (and (multiple-dispatch-rows? cells) (short-symbolic-cells? cells))
     (let (modes (make-table test: eq?))
       (for-each
@@ -388,7 +388,7 @@
          (index-rules (ir-ref ir 'rules) (string-length owned) #f (make-table test: equal?)
                       (ir-ref ir 'positions) (index-cells (ir-ref ir 'cells))) (index-cells (ir-ref ir 'cells)) (list 'request-local))))))
 
-(def (contextual-scanner-initial-state (scanner : contextual-scanner)) => contextual-scan-state
+(def (contextual-scanner-initial-state (scanner :- contextual-scanner)) => contextual-scan-state
   (make-contextual-scan-state scanner 0 0
                               (contextual-scanner-initial-mode scanner)
                               +empty-delimiter-queue+ #f #f))
@@ -408,11 +408,11 @@
    (contextual-scan-state-active state)
    (contextual-scan-state-expecting state)))
 
-(def (contextual-scan-state-source-length (state : contextual-scan-state))
+(def (contextual-scan-state-source-length (state :- contextual-scan-state))
   (string-length (contextual-scanner-source (contextual-scan-state-scanner state))))
 
 ;;; Alignment reads only engine-owned snapshots, never caller-mutable strings.
-(def (contextual-scan-state-common-suffix-length (before : contextual-scan-state) (after : contextual-scan-state))
+(def (contextual-scan-state-common-suffix-length (before :- contextual-scan-state) (after :- contextual-scan-state))
   (let ((left (contextual-scanner-source (contextual-scan-state-scanner before)))
         (right (contextual-scanner-source (contextual-scan-state-scanner after))))
     (let loop ((i (- (string-length left) 1)) (j (- (string-length right) 1)) (count 0))
@@ -454,7 +454,7 @@
                (eq? (delimiter-obligation-quoted? left) (delimiter-obligation-quoted? right))))
     #t #f))
 
-(def (same-scanner-context? (before : contextual-scan-state) (after : contextual-scan-state)) => :boolean
+(def (same-scanner-context? (before :- contextual-scan-state) (after :- contextual-scan-state)) => :boolean
   (if (and
        (eq? (contextual-scanner-plan-owner (contextual-scan-state-scanner before))
             (contextual-scanner-plan-owner (contextual-scan-state-scanner after)))
@@ -472,7 +472,7 @@
 ;;; Re-execute the recorded parser positions on both owned sources. Equal text
 ;;; alone cannot certify decisions that inspected past the checkpoint boundary.
 ;;; Returns a newly reached checkpoint, never a relocated old state.
-(def (contextual-scanner-replay-prefix (scanner : contextual-scanner) checkpoint positions)
+(def (contextual-scanner-replay-prefix (scanner :- contextual-scanner) checkpoint positions)
   (unless (and (contextual-scan-state? checkpoint) (list? positions))
     (error "scanner prefix replay requires a checkpoint and position schedule"))
   (let* ((old (contextual-scan-state-scanner checkpoint))
@@ -529,7 +529,7 @@
                     (loop (+ i 1) (+ j 1))))))
       #t #f)))
 
-(def (obligation-row (obligation : delimiter-obligation))
+(def (obligation-row (obligation :- delimiter-obligation))
   (list (string-copy (delimiter-obligation-marker obligation))
         (delimiter-obligation-strip-tabs? obligation)
         (delimiter-obligation-quoted? obligation)))
@@ -537,7 +537,7 @@
 ;;; The canonical checkpoint binds source and machine digests, but contains no
 ;;; closure, pointer, or POO object. Receipt strings belong to the recipient;
 ;;; restore validates identity and owns its reconstructed delimiter obligations.
-(def (contextual-scan-state-canonical (state : contextual-scan-state))
+(def (contextual-scan-state-canonical (state :- contextual-scan-state))
   (let (scanner (contextual-scan-state-scanner state))
     (list (cons 'schema (string-copy "gerbil-parser.contextual-scan-state.v1"))
           (cons 'scannerDigest (string-copy (contextual-scanner-digest scanner)))
@@ -554,7 +554,7 @@
                      (obligation-row (contextual-scan-state-active state))))
           (cons 'expecting (contextual-scan-state-expecting state)))))
 
-(def (receipt-ref (receipt : :list) (key : :symbol))
+(def (receipt-ref (receipt :- :list) (key :- :symbol))
   (let (row (assq key receipt)) (and row (cdr row))))
 
 (def (restore-obligation row)
@@ -599,7 +599,7 @@
      (and active-row (restore-obligation active-row))
      expecting)))
 
-(def (single-newline-end (source : :string) (start : :fixnum))
+(def (single-newline-end (source :- :string) (start :- :fixnum))
   (and (< start (string-length source))
        (case (string-ref source start)
          ((#\newline) (+ start 1))
@@ -610,7 +610,7 @@
             (+ start 1)))
          (else #f))))
 
-(def (line-content-end (source : :string) (start : :fixnum) (end : :fixnum))
+(def (line-content-end (source :- :string) (start :- :fixnum) (end :- :fixnum))
   (cond
    ((and (> end (+ start 1))
          (char=? (string-ref source (- end 2)) #\return)
@@ -625,12 +625,12 @@
 ;;; Filter impossible marker lengths before materializing a comparison string.
 ;;; Keep Gambit string=? for equal-length candidates; SDK string= range dispatch
 ;;; is more expensive for the short markers in the matched component controls.
-(def (marker-slice=? (source : :string) (start : :fixnum) (end : :fixnum) (marker : :string)) => :boolean
+(def (marker-slice=? (source :- :string) (start :- :fixnum) (end :- :fixnum) (marker :- :string)) => :boolean
   (if (and (= (- end start) (string-length marker))
            (string=? (substring source start end) marker))
     #t #f))
 
-(def (marker-line-end (source : :string) (start : :fixnum) (state : contextual-scan-state))
+(def (marker-line-end (source :- :string) (start :- :fixnum) (state :- contextual-scan-state))
   (let (active (contextual-scan-state-active state))
     (and active
          (let* ((end (scan-line source start))
@@ -647,12 +647,12 @@
                                 (delimiter-obligation-marker active))
                 end)))))
 
-(def (profile-line-end (source : :string) (start : :fixnum) (separator : :char))
+(def (profile-line-end (source :- :string) (start :- :fixnum) (separator :- :char))
  (let loop ((at start))
   (cond ((= at (string-length source)) at)
         ((char=? (string-ref source at) separator) (+ at 1))
         (else (loop (+ at 1))))))
-(def (profile-marker-end (source : :string) (start : :fixnum) (separator : :char) (state : contextual-scan-state))
+(def (profile-marker-end (source :- :string) (start :- :fixnum) (separator :- :char) (state :- contextual-scan-state))
  (let (active (contextual-scan-state-active state))
   (and active
    (let* ((end (profile-line-end source start separator))
@@ -720,7 +720,7 @@
 
 ;;; Candidate selection carries borrowed rule data and an endpoint. Only the
 ;;; winning match is materialized; dominated candidates need no result object.
-(def (prefer-rule? current current-end (candidate : runtime-scan-rule) (candidate-end : :fixnum))
+(def (prefer-rule? current current-end (candidate :- runtime-scan-rule) (candidate-end :- :fixnum))
   (cond
    ((not current) #t)
    ((> candidate-end current-end) #t)
@@ -733,7 +733,7 @@
     (error "ambiguous contextual scanner match"
            (runtime-scan-rule-name current) (runtime-scan-rule-name candidate)))))
 
-(def (best-match (scanner : contextual-scanner) (state : contextual-scan-state))
+(def (best-match (scanner :- contextual-scanner) (state :- contextual-scan-state))
   (let* ((source (contextual-scanner-source scanner))
          (start (contextual-scan-state-character-offset state))
          (indexed (table-ref (contextual-scanner-rules scanner)
@@ -749,7 +749,7 @@
             (select (cdr rules) rule candidate-end)
             (select (cdr rules) current end)))))))
 
-(def (find-result-kind index (mode : :symbol) (position : :symbol) (form : :symbol))
+(def (find-result-kind index (mode :- :symbol) (position :- :symbol) (form :- :symbol))
   (let* ((kind (if (table? index)
                  (table-ref index (list mode position form) #f)
                  (let* ((positions (table-ref (grouped-dispatch-modes index) mode #f))
@@ -760,7 +760,7 @@
 
 ;;; Resolve mode/form once for each rule. Missing cells still fail only when
 ;;; that rule wins, preserving longest-match and ambiguity admission semantics.
-(def (prepare-rule-result (mode : :symbol) (form : :symbol) (positions : :list) cells) => :procedure
+(def (prepare-rule-result (mode :- :symbol) (form :- :symbol) (positions :- :list) cells) => :procedure
   (let (entries
         (map (lambda (position)
                (cons position
@@ -772,7 +772,7 @@
           (or (and entry (cdr entry))
               (error "missing contextual scanner dispatch" mode position form)))))))
 
-(def (decode-shell-delimiter (word : :string))
+(def (decode-shell-delimiter (word :- :string))
   (let (length (string-length word))
     (let loop ((offset 0) (quote-mode #f) (quoted? #f) (characters '()))
       (if (= offset length)
@@ -822,7 +822,7 @@
       (error "empty deferred delimiter" word))
     (make-delimiter-obligation (string-copy marker) strip-tabs? quoted?)))
 
-(def (updated-state (state : contextual-scan-state) (mode : :symbol) (pending : delimiter-queue) active expecting)
+(def (updated-state (state :- contextual-scan-state) (mode :- :symbol) (pending :- delimiter-queue) active expecting)
   => contextual-scan-state
   (make-contextual-scan-state
    (contextual-scan-state-scanner state)
@@ -830,7 +830,7 @@
    (contextual-scan-state-byte-offset state)
    mode pending active expecting))
 
-(def (apply-scan-action action (lexeme : :string) (state : contextual-scan-state))
+(def (apply-scan-action action (lexeme :- :string) (state :- contextual-scan-state))
   (let ((mode (contextual-scan-state-mode state))
         (pending (contextual-scan-state-pending state))
         (active (contextual-scan-state-active state))
@@ -875,7 +875,7 @@
 
 ;;; A checkpoint is immutable and bound to the prepared scanner. Parser
 ;;; reductions may change only its declared mode, without changing offsets.
-(def (contextual-scanner-step (scanner : contextual-scanner) state position)
+(def (contextual-scanner-step (scanner :- contextual-scanner) state position)
   (unless (and (contextual-scan-state? state)
                (eq? (contextual-scan-state-scanner state) scanner)
                (memq position (contextual-scanner-positions scanner)))

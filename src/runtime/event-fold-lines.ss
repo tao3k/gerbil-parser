@@ -7,7 +7,7 @@
         fold-line-has-key-after-prefix? fold-line-has-word-after-prefix?
         fold-line-name-set-contains? fold-byte-prefix? fold-byte-marker-level)
 
-(def (byte-slice-name-compare (bytes : :u8vector) (from : :fixnum) (until : :fixnum) (name : :string))
+(def (byte-slice-name-compare (bytes :- :u8vector) (from :- :fixnum) (until :- :fixnum) (name :- :string))
   (let ((size (string-length name)))
     (let loop ((cursor from) (index 0))
       (cond
@@ -18,7 +18,7 @@
                             (char->integer (string-ref name index))))
           (if (= difference 0) (loop (+ cursor 1) (+ index 1)) difference)))))))
 
-(def (fold-line-name-set-contains? (bytes : :u8vector) (from : :fixnum) (until : :fixnum) (names : :vector)) => :boolean
+(def (fold-line-name-set-contains? (bytes :- :u8vector) (from :- :fixnum) (until :- :fixnum) (names :- :vector)) => :boolean
   ;; Names are admitted sorted unique ASCII constants. Compare source bytes
   ;; directly: no slice strings, dense trie, request cache, or unrolled arms.
   (unless (<= 0 from until (u8vector-length bytes))
@@ -36,7 +36,7 @@
 ;; process-wide memo. Nested helpers bind their own view and restore callers.
 (def current-fold-line-view (make-parameter #f))
 
-(def (fold-line-bytes (line : :string))
+(def (fold-line-bytes (line :- :string))
   (let (view (current-fold-line-view))
     (if (and view (eq? line (car view)))
       (cdr view)
@@ -49,8 +49,8 @@
                                   (from 0) (until (u8vector-length actual))) => :boolean
   (fold-byte-prefix? actual from until expected #t))
 
-(def (fold-byte-prefix? (bytes : :u8vector) (from : :fixnum) (until : :fixnum)
-                        (expected : :u8vector) (ascii-ci? : :boolean)) => :boolean
+(def (fold-byte-prefix? (bytes :- :u8vector) (from :- :fixnum) (until :- :fixnum)
+                        (expected :- :u8vector) (ascii-ci? :- :boolean)) => :boolean
   (let (size (u8vector-length expected))
     (if (and (>= (- until from) size)
              (let loop ((index 0))
@@ -62,8 +62,8 @@
                         (loop (+ index 1))))))
       #t #f)))
 
-(def (fold-byte-marker-level (bytes : :u8vector) (from : :fixnum) (until : :fixnum)
-                             (marker : :fixnum) (boundary : :fixnum))
+(def (fold-byte-marker-level (bytes :- :u8vector) (from :- :fixnum) (until :- :fixnum)
+                             (marker :- :fixnum) (boundary :- :fixnum))
   (let loop ((cursor from))
     (if (and (< cursor until) (= (u8vector-ref bytes cursor) marker))
       (loop (+ cursor 1))
@@ -81,7 +81,7 @@
 (def (fold-horizontal-byte? byte) => :boolean
   (if (memv byte '(9 32)) #t #f))
 
-(def (fold-line-prefix-boundary? line prefix (marker? : :boolean)
+(def (fold-line-prefix-boundary? line prefix (marker? :- :boolean)
                                  (bytes (fold-line-bytes line))
                                  (expected (string->utf8 prefix))
                                  (from 0) (end (u8vector-length bytes))) => :boolean

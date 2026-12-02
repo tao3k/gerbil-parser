@@ -106,7 +106,7 @@
 (defstruct contextual-parser-plan (machine scanner positions digest) final: #t)
 
 ;;; Publication identity belongs to the admitted contextual product, not its base.
-(def (contextual-parser-grammar-digest (plan : contextual-parser-plan))
+(def (contextual-parser-grammar-digest (plan :- contextual-parser-plan))
   (string-copy (contextual-parser-plan-digest plan)))
 
 (def (prepare-contextual-parser machine product) => contextual-parser-plan
@@ -153,7 +153,7 @@
     (prepare-contextual-scanner (contextual-parser-plan-scanner plan) source)
     source success failure source-byte-length)))
 
-(def (parse-contextual machine (digest : :string) (position-table : :vector) scanner (source : :string)
+(def (parse-contextual machine (digest :- :string) (position-table :- :vector) scanner (source :- :string)
                       (success make-success-parse-artifact)
                       (failure failure-artifact) (source-byte-length #f))
   (let* ((state (contextual-scanner-initial-state scanner))
@@ -218,7 +218,7 @@
            (cons 'message (error-message condition)))
      (or details '()))))
 
-(def (failure-artifact machine (grammar-digest : :string) (source : :string) (tokens : :list) condition)
+(def (failure-artifact machine (grammar-digest :- :string) (source :- :string) (tokens :- :list) condition)
   (with-parser-cost-stage 'artifact-materialization
     (make-failure-parse-artifact
      grammar-digest source
@@ -229,8 +229,8 @@
        tokens)
      (diagnostic machine condition))))
 
-(def (parse-tokenized/with machine (grammar-digest : :string) (source : :string) (tokens : :list)
-                           (parse-significant : :procedure) observability)
+(def (parse-tokenized/with machine (grammar-digest :- :string) (source :- :string) (tokens :- :list)
+                           (parse-significant :- :procedure) observability)
   (with-catch
    (lambda (condition)
      (call-with-parser-observed-phase
@@ -264,7 +264,7 @@
            grammar-digest source tokens root
            (parser-machine-trivia machine)))))))))
 
-(def (parse-tokenized machine (grammar-digest : :string) (source : :string) (tokens : :list)
+(def (parse-tokenized machine (grammar-digest :- :string) (source :- :string) (tokens :- :list)
                       (observability #f))
   ;; Every source request owns its columns and initial frames. Parameter
   ;; restoration also protects an outer request after success or rejection.
@@ -280,7 +280,7 @@
 
 ;;; Publishes through the same ParseArtifact boundary while the LR phase resumes
 ;;; an immutable checkpoint bound to this request's significant token stream.
-(def (parse-tokenized/checkpoint machine (grammar-digest : :string) (source : :string) (tokens : :list) checkpoint
+(def (parse-tokenized/checkpoint machine (grammar-digest :- :string) (source :- :string) (tokens :- :list) checkpoint
                                  (observability #f))
   (parse-tokenized/with
    machine grammar-digest source tokens
@@ -291,7 +291,7 @@
 ;;; A fresh parse keeps one LR execution loop open while the scanner supplies
 ;;; tokens under the current LR mode and freezes selected fresh captures. The
 ;;; ordinary checkpoint path still owns resumed, reused and observed requests.
-(def (parse-source/directed/stream machine (grammar-digest : :string) (source : :string) initial
+(def (parse-source/directed/stream machine (grammar-digest :- :string) (source :- :string) initial
                                    (use-generated? #t) (capture #f) (spacing #f))
   (let ((direct-drive (and use-generated? (parser-machine-direct-drive machine)))
         (source-length (string-length source))
@@ -399,9 +399,9 @@
 ;;; Each state supplies its interned terminal mode. Trivia advances only the
 ;;; scanner; significant tokens advance exactly one LR shift. An admitted fork
 ;;; scans the remaining suffix once and transfers the exact checkpoint to GLR.
-(def (parse-source/directed machine (grammar-digest : :string) (source : :string) observability capture
-                            initial (prefix-tokens : :list) (prefix-modes : :list)
-                            (start-character : :fixnum) (start-byte : :fixnum) reuse-token reuse-fragment)
+(def (parse-source/directed machine (grammar-digest :- :string) (source :- :string) observability capture
+                            initial (prefix-tokens :- :list) (prefix-modes :- :list)
+                            (start-character :- :fixnum) (start-byte :- :fixnum) reuse-token reuse-fragment)
   (let ((source-length (string-length source))
         (trivia? (parser-machine-trivia machine))
         (source-observer (current-source-stream-observer)))

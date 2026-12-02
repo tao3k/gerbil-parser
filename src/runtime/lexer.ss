@@ -5,16 +5,16 @@
         lex-source-from
         scan-source-token)
 
-(def (lex-source (machine :~ parser-machine?) (source : :string))
+(def (lex-source (machine :~ parser-machine?) (source :- :string))
   (call-with-parser-machine-source machine source
    (lambda () ((parser-machine-lex machine) source))))
 
-(def (lex-source-from (machine :~ parser-machine?) (source : :string)
-                      (character-offset : :fixnum) (byte-offset : :fixnum))
+(def (lex-source-from (machine :~ parser-machine?) (source :- :string)
+                      (character-offset :- :fixnum) (byte-offset :- :fixnum))
   (call-with-parser-machine-source machine source
    (lambda () ((parser-machine-lex machine) source character-offset byte-offset))))
 
-(def (scan-source-token (machine :~ parser-machine?) (source : :string)
-                        (character-offset : :fixnum) (byte-offset : :fixnum) mode)
+(def (scan-source-token (machine :~ parser-machine?) (source :- :string)
+                        (character-offset :- :fixnum) (byte-offset :- :fixnum) mode)
   ((parser-machine-lex machine)
    source character-offset byte-offset mode))

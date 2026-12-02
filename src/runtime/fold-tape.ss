@@ -30,7 +30,7 @@
     (u8vector-copy! bytes 0 header)
     (make-fold-tape-owner bytes size #f)))
 
-(def (reserve! (tape : fold-tape-owner) (width : :fixnum))
+(def (reserve! (tape :- fold-tape-owner) (width :- :fixnum))
   (when (fold-tape-owner-sealed? tape) (error "published Fold tape"))
   (let* ((offset (fold-tape-owner-used tape)) (end (+ offset width))
          (bytes (fold-tape-owner-bytes tape)) (size (u8vector-length bytes)))
@@ -40,27 +40,27 @@
         (set! (fold-tape-owner-bytes tape) grown)))
     (set! (fold-tape-owner-used tape) end)
     offset))
-(def (unsigned? value (width : :fixnum)) => :boolean
+(def (unsigned? value (width :- :fixnum)) => :boolean
   (if (and (exact-integer? value) (<= 0 value)
            (< value (if (= width 2) 65536 18446744073709551616)))
     #t #f))
-(def (fold-tape-start! (tape : fold-tape-owner) kind) => fold-tape-owner
+(def (fold-tape-start! (tape :- fold-tape-owner) kind) => fold-tape-owner
   (unless (unsigned? kind 2) (error "invalid Fold tape kind" kind))
   (let* ((offset (reserve! tape 3)) (bytes (fold-tape-owner-bytes tape)))
     (write-start-record! bytes offset kind))
   tape)
-(def (fold-tape-token! (tape : fold-tape-owner) kind from until) => fold-tape-owner
+(def (fold-tape-token! (tape :- fold-tape-owner) kind from until) => fold-tape-owner
   ;; Backward spans are part of the canonical Fold contract; retain them.
   (unless (and (unsigned? kind 2) (unsigned? from 8) (unsigned? until 8))
     (error "invalid Fold tape token" kind from until))
   (let* ((offset (reserve! tape 19)) (bytes (fold-tape-owner-bytes tape)))
     (write-token-record! bytes offset kind from until))
   tape)
-(def (fold-tape-finish! (tape : fold-tape-owner)) => fold-tape-owner
+(def (fold-tape-finish! (tape :- fold-tape-owner)) => fold-tape-owner
   (let ((offset (reserve! tape 1)))
     (u8vector-set! (fold-tape-owner-bytes tape) offset 0))
   tape)
-(def (fold-tape-publish! (tape : fold-tape-owner))
+(def (fold-tape-publish! (tape :- fold-tape-owner))
   (when (fold-tape-owner-sealed? tape) (error "published Fold tape"))
   (set! (fold-tape-owner-sealed? tape) #t)
   (let ((bytes (fold-tape-owner-bytes tape)) (used (fold-tape-owner-used tape)))

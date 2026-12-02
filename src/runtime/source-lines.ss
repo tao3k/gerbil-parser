@@ -67,14 +67,14 @@
 ;; Generated native products already own the UTF-8 source. Traverse that
 ;; representation once, retaining each frame's bytes instead of encoding its
 ;; decoded line again. ASCII CR/LF cannot occur inside a UTF-8 continuation.
-(def (fold-source-byte-lines (bytes : :u8vector) initial (visit : :procedure))
+(def (fold-source-byte-lines (bytes :- :u8vector) initial (visit :- :procedure))
   (fold-source-byte-spans bytes initial
     (lambda (from until state)
       (let (line-bytes (subu8vector bytes from until))
         (visit (utf8->string line-bytes) line-bytes from until state)))))
 
 ;; Borrow the request buffer; no line byte slice or decoded string is created.
-(def (fold-source-byte-spans (bytes : :u8vector) initial (visit : :procedure))
+(def (fold-source-byte-spans (bytes :- :u8vector) initial (visit :- :procedure))
   (let (size (u8vector-length bytes))
     (let loop ((start 0) (state initial))
       (if (fx= start size) state
@@ -84,7 +84,7 @@
 ;; The source is string->utf8 output or checked UTF-8 input. A nonempty slice of that valid
 ;; buffer is valid UTF-8 iff both ends are character boundaries. Empty slices
 ;; remain valid even inside a codepoint, matching utf8->string of an empty view.
-(def (fold-source-frame-boundaries! (bytes : :u8vector) (from : :fixnum) (until : :fixnum))
+(def (fold-source-frame-boundaries! (bytes :- :u8vector) (from :- :fixnum) (until :- :fixnum))
   (unless (<= 0 from until (u8vector-length bytes))
     (error "native fold bounds outside source"))
   (unless (or (= from until)
@@ -93,12 +93,12 @@
                        (not (<= 128 (u8vector-ref bytes until) 191)))))
     (error "native fold bounds split UTF-8 source" from until)))
 
-(def (line-starts-with? (line : :string) (prefix : :string)) => :boolean
+(def (line-starts-with? (line :- :string) (prefix :- :string)) => :boolean
   (if (and (<= (string-length prefix) (string-length line))
            (string=? (substring line 0 (string-length prefix)) prefix))
     #t #f))
 
-(def (fold-source-lines (source : :string) initial (visit : :procedure))
+(def (fold-source-lines (source :- :string) initial (visit :- :procedure))
   (let (size (string-length source))
     (let loop ((start 0) (cursor 0) (byte-start 0) (state initial))
       (cond
@@ -119,7 +119,7 @@
           (loop after after byte-end (visit line byte-start byte-end state))))
        (else (loop start (+ cursor 1) byte-start state))))))
 
-(def (source-line-events (source : :string) (root : :symbol) (visit : :procedure))
+(def (source-line-events (source :- :string) (root :- :symbol) (visit :- :procedure))
   (reverse
    (cons '(finish)
          (fold-source-lines source (list (list 'start root))

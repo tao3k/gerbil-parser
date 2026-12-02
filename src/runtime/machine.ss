@@ -59,12 +59,12 @@
 
 ;;; The machine caches the exact instruction object in its canonical owner.
 ;;; Both fields reference the same object; parser hot paths retain a native accessor.
-(def (parser-machine-contextual-ir (machine : parser-machine))
+(def (parser-machine-contextual-ir (machine :- parser-machine))
   (contextual-ir-copy (parser-machine-owned-program machine)))
 
 ;;; A captured session owns the selected runtime together with its parser machine.
 ;;; This preserves the exact runtime identity required by certified fragment reuse.
-(def (parser-machine-for-current-semantic-backend (machine : parser-machine)) => parser-machine
+(def (parser-machine-for-current-semantic-backend (machine :- parser-machine)) => parser-machine
   (let (runtime (lr-runtime-for-current-semantic-backend (parser-machine-runtime machine)))
     (if (eq? runtime (parser-machine-runtime machine)) machine
       (make-parser-machine
@@ -78,10 +78,10 @@
        (parser-machine-lexer-factory machine) (parser-machine-source-plan machine)
        (parser-machine-owned-program machine)))))
 
-(def (call-with-parser-machine-source (machine : parser-machine) source (thunk : :procedure))
+(def (call-with-parser-machine-source (machine :- parser-machine) source (thunk :- :procedure))
  (call-with-lexical-source (parser-machine-source-plan machine) source thunk))
 
-(def (parser-machine-prepare-lexer (machine : parser-machine))
+(def (parser-machine-prepare-lexer (machine :- parser-machine))
   ((parser-machine-lexer-factory machine)))
 
 ;;; Rebuild the same checked lexical declarations and mode catalog with an
@@ -112,8 +112,8 @@
      (parser-machine-lexer-factory machine) (parser-machine-source-plan machine)
      (parser-machine-owned-program machine))))
 
-(def (parser-machine-lexical-modes-compatible? (machine : parser-machine) (old-mode : :fixnum)
-                                               (new-mode : :fixnum) (first-character #f)) => :boolean
+(def (parser-machine-lexical-modes-compatible? (machine :- parser-machine) (old-mode :- :fixnum)
+                                               (new-mode :- :fixnum) (first-character #f)) => :boolean
   (if (or (= old-mode new-mode)
           (let (plans (parser-machine-lexical-plans machine))
             (eq? (vector-ref plans old-mode) (vector-ref plans new-mode)))

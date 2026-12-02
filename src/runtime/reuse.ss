@@ -27,7 +27,7 @@
 ;;; With a captured source index, cursors share immutable chunks and no full
 ;;; token/mode vectors are built. Trial cursors do not consume rejected spans.
 ;;; Request cursors and the single probe slot expire at the end of the edit.
-(def (make-fragment-reuser machine (source : :string) old-tokens old-modes root (edit-start : :fixnum) (edit-end : :fixnum) (delta : :fixnum) (restart-byte : :fixnum)
+(def (make-fragment-reuser machine (source :- :string) old-tokens old-modes root (edit-start :- :fixnum) (edit-end :- :fixnum) (delta :- :fixnum) (restart-byte :- :fixnum)
                              (source-index #f) (on-shared #f) (closed-source-owner? #f))
   (let* ((tokens (and (not source-index) (list->vector old-tokens)))
          (modes (and tokens (list->vector old-modes)))
@@ -39,21 +39,21 @@
          (probe-cache #f) (probe-index 0)
          (probe-cursor (and source-index (make-source-index-cursor source-index))))
     (unless (or source-index (= count (vector-length modes))) (error "invalid captured lexical modes"))
-    (def (add-stat! (index : :fixnum) (value : :fixnum))
+    (def (add-stat! (index :- :fixnum) (value :- :fixnum))
       (vector-set! stats index (+ (vector-ref stats index) value)))
     (def (advance!) (set! pending (cdr pending)))
-    (def (descend! piece (position-delta : :fixnum))
+    (def (descend! piece (position-delta :- :fixnum))
       (set! pending
             (append (map (lambda (child) (cons child position-delta))
                          (lr-recognition-fragment-children piece))
                     (cdr pending))))
     ;; A conservative end mapping permits skipping complete passed subtrees.
     ;; Positions inside deleted text collapse to the changed range, not before it.
-    (def (mapped-end (end : :fixnum))
+    (def (mapped-end (end :- :fixnum))
       (cond ((<= end edit-start) end)
             ((< end edit-end) edit-start)
             (else (+ end delta))))
-    (def (same-token? (fresh : :vector) (old : :vector) (shift : :fixnum)) => :boolean
+    (def (same-token? (fresh :- :vector) (old :- :vector) (shift :- :fixnum)) => :boolean
       (if (and (= (token-start fresh) (+ shift (token-start old)))
                (= (token-end fresh) (+ shift (token-end old)))
                (eq? (token-kind fresh) (token-kind old))
@@ -62,8 +62,8 @@
     ;; The speculative lookup finger is separate from the grammar cursor.
     ;; Forward exponential bracketing depends on query distance, not total
     ;; source size; backward queries reset with a full binary lower bound.
-    (def (vector-probe-rank (byte : :fixnum))
-      (def (lower-bound (low : :fixnum) (high : :fixnum))
+    (def (vector-probe-rank (byte :- :fixnum))
+      (def (lower-bound (low :- :fixnum) (high :- :fixnum))
         (if (= low high) low
           (let (middle (quotient (+ low high) 2))
             (if (< (token-start (vector-ref tokens middle)) byte)
@@ -80,7 +80,7 @@
                          (bracket high (* step 2))
                          (lower-bound (+ low 1) (min count (+ high 1)))))))))
         (set! probe-index rank) rank))
-    (def (certified-source-probe (character : :fixnum) (byte : :fixnum) mode)
+    (def (certified-source-probe (character :- :fixnum) (byte :- :fixnum) mode)
       (let* ((suffix? (>= byte (+ edit-end delta)))
              (shift delta)
              (old-byte (- byte shift)))
@@ -107,13 +107,13 @@
                                     (+ shift (token-start old)) (+ shift (token-end old)))))
                       (add-stat! 10 1)
                       (cons token (+ character (string-length (token-lexeme old))))))))))
-    (def (scan-certified-probe (character : :fixnum) (byte : :fixnum) mode)
+    (def (scan-certified-probe (character :- :fixnum) (byte :- :fixnum) mode)
       (let (old (certified-source-probe character byte mode))
         (if old (values (car old) (cdr old))
           (let-values (((token next) (scan-source-token machine source character byte mode)))
             (add-stat! 4 (- (token-end token) byte))
             (values token next)))))
-    (def (probe (character : :fixnum) (byte : :fixnum) mode)
+    (def (probe (character :- :fixnum) (byte :- :fixnum) mode)
       (with-catch (lambda (_condition) #f)
         (lambda ()
           (let-values (((token next-character)
@@ -122,7 +122,7 @@
                               (else (scan-source-token machine source character byte mode)))))
             (unless certified-scanning? (add-stat! 4 (- (token-end token) byte)))
             (cons token next-character)))))
-    (def (boundary-matches? piece (position-delta : :fixnum) (character : :fixnum) (byte : :fixnum) (eof-offset : :fixnum)) => :boolean
+    (def (boundary-matches? piece (position-delta :- :fixnum) (character :- :fixnum) (byte :- :fixnum) (eof-offset :- :fixnum)) => :boolean
       (if (let ((expected (lr-recognition-fragment-lookahead piece))
                 (mode (lr-recognition-fragment-exit-mode piece)))
             (let loop ((character character) (byte byte))
@@ -142,11 +142,11 @@
         #t #f))
     ;; Source-token lookup advances monotonically. Rejected ancestor attempts
     ;; leave its first index in place so a smaller same-start node can retry.
-    (def (old-token (index : :fixnum) cursor)
+    (def (old-token (index :- :fixnum) cursor)
       (if cursor (source-index-cursor-token cursor) (vector-ref tokens index)))
-    (def (old-mode (index : :fixnum) cursor)
+    (def (old-mode (index :- :fixnum) cursor)
       (if cursor (source-index-cursor-mode cursor) (vector-ref modes index)))
-    (def (seek-token! (start : :fixnum))
+    (def (seek-token! (start :- :fixnum))
       (if input-cursor
         (begin (source-index-cursor-seek! input-cursor start)
                (set! first-index (source-index-cursor-rank input-cursor)))
@@ -155,8 +155,8 @@
             (set! first-index (+ first-index 1)) (loop))))
       (and (< first-index count)
            (= (token-start (old-token first-index input-cursor)) start) first-index))
-    (def (try-fragment piece (position-delta : :fixnum) (shift : :fixnum) (old-start : :fixnum) (old-end : :fixnum)
-                       (character : :fixnum) (byte : :fixnum) mode first-probe normalized)
+    (def (try-fragment piece (position-delta :- :fixnum) (shift :- :fixnum) (old-start :- :fixnum) (old-end :- :fixnum)
+                       (character :- :fixnum) (byte :- :fixnum) mode first-probe normalized)
       (let (first (seek-token! old-start))
         (and first
              (not (trivia? (old-token first input-cursor)))

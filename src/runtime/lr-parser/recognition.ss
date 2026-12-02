@@ -108,7 +108,7 @@
      (else
       ;; Official checked class binding admits the final record once; its
       ;; slot reads then share that fact, as std/struct/pqueue does.
-      (using (piece : lr-recognition-fragment)
+      (using (piece :- lr-recognition-fragment)
         (let ((start piece.start) (end piece.end) (tokens piece.token-count)) body ...))))))
 
 ;;; A prepared immutable production plan carries static capture input once.
@@ -128,7 +128,7 @@
         (lr-runtime-capture-plans-set! runtime plans) plans)
       cached)))
 
-(definline (capture-context-from-plan (plan : lr-capture-plan) executor entry target kind) => :t
+(definline (capture-context-from-plan (plan :- lr-capture-plan) executor entry target kind) => :t
   ;; Disjoint halves preserve custom reuse without weakening canonical admission.
   ;; Only canonical goto transitions enter the first half of a bounded row.
   (if executor
@@ -140,21 +140,21 @@
                       (+ entry states))))
            (context (and row (vector-ref row index))))
       (if (and context
-               (using (context : lr-capture-context)
+               (using (context :- lr-capture-context)
                  (and (eq? executor context.executor) (eqv? target context.exit-state)
                       (eq? kind context.lookahead-kind))))
         context
         (let (next (make-lr-capture-context plan.runtime executor plan.production-id entry target kind))
           (when row (vector-set! row index next)) next)))
     (let* ((row plan.contexts) (context (and row (vector-ref row entry))))
-      (if (and context (using (context : lr-capture-context) (eq? kind context.lookahead-kind)))
+      (if (and context (using (context :- lr-capture-context) (eq? kind context.lookahead-kind)))
         context
         (let (next (make-lr-capture-context plan.runtime #f plan.production-id entry target kind))
           (when row (vector-set! row entry next)) next)))))
 
 (definline (capture-reduction plan executor entry-state stack input offset value target) => :t
   (if (not stack) #f
-    (using (plan : lr-capture-plan)
+    (using (plan :- lr-capture-plan)
       (let* ((count plan.width)
              (kind (and input (token-kind input)))
              (lookahead (and input (token-lexeme input))))

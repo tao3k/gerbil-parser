@@ -6,9 +6,9 @@
 (def (rows? datum) => :boolean
   (if (and (list? datum) (andmap (lambda (row) (and (pair? row) (symbol? (car row)))) datum))
     #t #f))
-(def (contextual-ir-ref ir (key : :symbol))
+(def (contextual-ir-ref ir (key :- :symbol))
   (let (row (and (rows? ir) (assq key ir))) (and row (cdr row))))
-(def (fields? datum (required : :list) (optional : :list)) => :boolean
+(def (fields? datum (required :- :list) (optional :- :list)) => :boolean
   (if (and (rows? datum)
            (andmap (lambda (key) (assq key datum)) required)
            (let loop ((rest datum) (seen '()))

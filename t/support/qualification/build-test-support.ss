@@ -58,27 +58,49 @@
       ;; Retain the owning build declarations, including native FFI options.
       (test-support-targets files))))
 
+(def (partition-files files batch-size)
+  (let loop ((rest files) (batches '()))
+    (if (null? rest)
+      (reverse batches)
+      (let take ((xs rest) (n batch-size) (chunk '()))
+        (if (or (null? xs) (<= n 0))
+          (loop xs (cons (reverse chunk) batches))
+          (take (cdr xs) (- n 1) (cons (car xs) chunk)))))))
+
 (def (run-native-tests)
   (def demand (test-support-source))
   (def build (.get demand build))
   (def admit! (.get build admit-artifacts))
   (def prior (getenv "GERBIL_LOADPATH" ""))
+  (def env (.o GERBIL_LOADPATH:
+             (string-append (.get build output-directory)
+               (if (string-empty? prior) "" (string-append ":" prior)))))
+  (def batches (partition-files (.get demand spec) 32))
   (create-directory* ".data")
-  (def script
-    (.o (:: @ [TestingScript.])
-      source: demand
-      profile: (.cc (.get TestingScript. profile)
-                 heap-limit-bytes: 4294967296 max-duration-milliseconds: 900000)
-      environment: (.o GERBIL_LOADPATH:
-        (string-append (.get build output-directory)
-          (if (string-empty? prior) "" (string-append ":" prior))))
-      idle-timeout: #f
-      log: ".data/native-gerbil-test.log"))
   (call-with-yuanxu-fixture
     (.o .acquire: admit! .release: (lambda (_) (admit!)))
     (lambda (_)
-      (def command (ffi-test-command (.get script command) (.get script runtime-options)))
-      (display (.get (.call (.cc script command: command) .run) output)))))
+      (let ((outputs '()))
+        (let loop ((rest batches) (idx 1))
+          (unless (null? rest)
+            (let* ((chunk (car rest))
+                   (batch-log (string-append ".data/native-gerbil-test-" (number->string idx) ".log"))
+                   (script
+                    (.o (:: @ [TestingScript.])
+                      source: (.cc demand spec: chunk)
+                      profile: (.cc (.get TestingScript. profile)
+                                 heap-limit-bytes: 2147483648 max-duration-milliseconds: 900000)
+                      environment: env
+                      idle-timeout: #f
+                      log: batch-log))
+                   (command (ffi-test-command (.get script command) (.get script runtime-options)))
+                   (output (.get (.call (.cc script command: command) .run) output)))
+              (display output)
+              (set! outputs (cons output outputs))
+              (loop (cdr rest) (+ idx 1)))))
+        (call-with-output-file ".data/native-gerbil-test.log"
+          (lambda (port)
+            (for-each (lambda (out) (display out port)) (reverse outputs))))))))
 
 ;; Yuanxu automatically dispatches executable test targets. This support
 ;; package contains library targets, so request issuance on the projection

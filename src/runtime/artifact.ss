@@ -191,12 +191,12 @@
     (def (field-emitter tag field position) (emit! (vector tag field position)))
     (def (token-emitter id token) (emit! (make-token-event id token)))
     walk))
-(def (recognition-events (tokens : :list) root (trivia? : :procedure) (source-byte-length : :fixnum))
+(def (recognition-events (tokens :- :list) root trivia? (source-byte-length :- :fixnum))
   (collect-canonical-events node-emitter field-emitter token-emitter
     (with-recognition-event-walk tokens root trivia? source-byte-length
                                 node-emitter field-emitter token-emitter)))
 
-(def (flat-token-events (tokens : :list))
+(def (flat-token-events (tokens :- :list))
   (with-list-builder (emit)
     (let loop ((rest tokens) (id 0))
       (unless (null? rest)
@@ -204,7 +204,7 @@
         (loop (cdr rest) (+ id 1))))))
 
 (def (artifact (grammar-digest : :string) (source : :string) (status : :symbol)
-               (events : :list) (diagnostics : :list) (source-bytes #f))
+               (events :- :list) (diagnostics :- :list) (source-bytes #f))
   (let (bytes (or source-bytes
                  (with-parser-cost-stage 'artifact-source-encoding (string->utf8 source))))
     (with-parser-cost-stage 'artifact-source-identity
@@ -219,8 +219,8 @@
                  events
                  diagnostics)))))
 
-(def (make-success-parse-artifact (grammar-digest : :string) (source : :string)
-                                  (tokens : :list) root (trivia? : :procedure))
+(def (make-success-parse-artifact (grammar-digest :- :string) (source :- :string)
+                                  (tokens :- :list) root trivia?)
   (let* ((source-bytes
           (with-parser-cost-stage 'artifact-source-encoding (string->utf8 source)))
          (source-byte-length (u8vector-length source-bytes))
@@ -308,7 +308,7 @@
         (error "event program is incomplete"))
       (void))))
 
-(def (event-program-events (tokens : :list) root (trivia? : :procedure) (source-byte-length : :fixnum))
+(def (event-program-events (tokens :- :list) root trivia? (source-byte-length :- :fixnum))
   (collect-canonical-events node-emitter field-emitter token-emitter
     (with-event-program-walk tokens root trivia? source-byte-length
                              node-emitter field-emitter token-emitter)))
@@ -326,7 +326,7 @@
 
 ;;; Assemble already canonical events from a committed generated path.
 (def (make-success-parse-artifact/canonical-events
-      (grammar-digest : :string) (source : :string) (events : :list) (source-bytes : :u8vector))
+      (grammar-digest : :string) (source : :string) (events :- :list) (source-bytes : :u8vector))
   (artifact grammar-digest source 'accepted events '() source-bytes))
 
 ;;; Named raw descriptors remain available for inspection. The generated HCL
@@ -336,8 +336,8 @@
 ;;; Resolve trivia and allocate canonical IDs once, after the speculative
 ;;; parser commits a populated prefix of the request-local tape.
 (def (make-success-parse-artifact/raw-event-tape
-      (grammar-digest : :string) (source : :string) (tokens : :list)
-      (tape : :vector) (raw-count : :fixnum) (trivia? : :procedure) (source-bytes : :u8vector))
+      (grammar-digest :- :string) (source :- :string) (tokens :- :list)
+      (tape :- :vector) (raw-count :- :fixnum) trivia? (source-bytes :- :u8vector))
   (let (events
         (with-parser-cost-stage 'artifact-event-publication
           (raw-event-tape-events tokens tape raw-count trivia?
@@ -346,8 +346,8 @@
 
 ;; Event resolution owns exactly the committed tape and canonical event list.
 ;; Keep source encoding/hash/header construction outside this boundary.
-(def (raw-event-tape-events (tokens : :list) (tape : :vector) (raw-count : :fixnum)
-                            (trivia? : :procedure) (source-byte-length : :fixnum))
+(def (raw-event-tape-events (tokens :- :list) (tape :- :vector) (raw-count :- :fixnum)
+                            trivia? (source-byte-length :- :fixnum))
   (let* ((remaining tokens)
          (events (cons #f '()))
          (tail events)
@@ -493,7 +493,7 @@
 ;;; Each old token boundary in a certified window has one new boundary. LR
 ;;; reductions can only place node and field boundaries at token boundaries,
 ;;; so the event topology remains valid when their offsets are remapped.
-(def (token-groups-match? (groups : :list) (tokens : :list)) => :boolean
+(def (token-groups-match? (groups : :list) (tokens :- :list)) => :boolean
   (if (let groups-loop ((groups groups) (tokens tokens))
         (if (null? groups) (null? tokens)
           (let group-loop ((group (car groups)) (tokens tokens))
@@ -603,7 +603,7 @@
        shared))))
 
 (def (make-failure-parse-artifact (grammar-digest : :string) (source : :string)
-                                  (tokens : :list) diagnostic)
+                                  (tokens :- :list) diagnostic)
   (let (value
         (artifact grammar-digest source 'rejected
                   (with-parser-cost-stage 'artifact-event-publication

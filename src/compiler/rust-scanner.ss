@@ -181,7 +181,7 @@
 
 ;;; One downstream descriptor and its compiled contextual declaration produce
 ;;; the complete Rust language/parser/scanner data product.
-(def (generate-contextual-language-rust-runtime-module (path : :string) descriptor (product : :list))
+(def (generate-contextual-language-rust-runtime-module (path : :string) descriptor product)
   => :string
   (let (language-source (language-rust-runtime-module-source descriptor))
     (prepare-contextual-parser (language-grammar-machine descriptor) product)

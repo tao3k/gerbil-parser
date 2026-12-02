@@ -68,7 +68,7 @@
     (.o (:: @ [TestingScript.])
       source: demand
       profile: (.cc (.get TestingScript. profile)
-                 heap-limit-bytes: 3221225472 max-duration-milliseconds: 900000)
+                 heap-limit-bytes: 4294967296 max-duration-milliseconds: 900000)
       environment: (.o GERBIL_LOADPATH:
         (string-append (.get build output-directory)
           (if (string-empty? prior) "" (string-append ":" prior))))

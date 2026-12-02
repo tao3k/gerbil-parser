@@ -1,2 +1,2 @@
 (package: gerbil-parser
- depend: ("github.com/tao3k/gebril-yuanxu@d76d73c773174ad824e85821f8a06bb915822a53"))
+ depend: ("github.com/tao3k/gebril-yuanxu@8c0253f1bad6166138906571794782b987ad0a34"))

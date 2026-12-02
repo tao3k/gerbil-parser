@@ -123,7 +123,7 @@ jobs:
       # This is Core's signed test-lib publication, distinct from normal
       # research static products and their executable link closure.
       - name: Publish native test support
-        run: GAMBOPT="${GAMBOPT:+${GAMBOPT},}max-heap=2G,debug=q" GERBIL_BUILD_VERBOSE=1 gerbil env gxi t/support/qualification/build-test-support.ss compile
+        run: GAMBOPT="${GAMBOPT:+${GAMBOPT},}max-heap=3G,debug=q" GERBIL_BUILD_VERBOSE=1 gerbil env gxi t/support/qualification/build-test-support.ss compile
       - name: Prepare standalone language library once
         run: |-
           export GAMBOPT="${GAMBOPT:+${GAMBOPT},}max-heap=2G,debug=q"

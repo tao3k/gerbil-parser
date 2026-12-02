@@ -7,12 +7,17 @@
 (export make-list-operations append-unique
         merge-keyed-row)
 
-(def (append-unique (items : :list) value)
-  (if (member value items)
-    items
-    (foldr cons (list value) items)))
+;; append-unique
+;; : (forall (a) (-> [a] a [a]))
+;; : (-> List Datum List)
+(def (append-unique values value)
+  (if (member value values)
+    values
+    (foldr cons (list value) values)))
 
 ;; merge-keyed-row
+;;   : (forall (a k) (-> [a] a Procedure Procedure [a]))
+;;   : (-> List Datum Procedure Procedure List)
 ;;   | doc m%
 ;;       `merge-keyed-row` inserts one keyed row or delegates duplicate handling.
 ;;
@@ -23,7 +28,7 @@
 ;;       ;; => ((name value))
 ;;       ```
 ;;     %
-(def (merge-keyed-row (rows : :list) row (row-key : :procedure) (conflict : :procedure))
+(def (merge-keyed-row rows row row-key conflict)
   (let (key (row-key row))
     ;; A matched list cell proves presence even when its row is #f. Retain the
     ;; original list on an idempotent merge and call row-key once per visit.
@@ -35,7 +40,7 @@
        (else (loop (cdr remaining)))))))
 
 ;; Explicit caller Types own row/key admission; the native pair owns the result.
-(def (make-list-operations Row Key) => :pair
+(def (make-list-operations Row Key)
   (let ((type (ListOperationsScopeOf Row Key))
         (append-method append-unique) (merge-method merge-keyed-row))
     (cons type (validate type

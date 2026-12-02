@@ -9,7 +9,7 @@
 ;; compiler semantic or optimization option.
 (def compiler-host-suffix
   " -Wp,-U___SINGLE_HOST,-D___MULTIPLE_HOSTS -ftrack-macro-expansion=0")
-(def (compiler-host-options (configured : :string))
+(def (compiler-host-options configured)
   (if (string-suffix? compiler-host-suffix configured) configured
     (string-append configured compiler-host-suffix)))
 (def (initialize-compiler-host!)
@@ -57,7 +57,7 @@
       (copy-process-output process (current-output-port) #f #f
         mode: (if text? 'text 'bytes)))))
 
-(def (compiler-c-options (options : :string))
+(def (compiler-c-options options)
   ;; The owned static closure includes dependencies as well as test modules.
   ;; Keep GCC optimization and Gerbil's tail-call contract while compiling
   ;; each generated procedure as a separate C host. A single module host (for
@@ -67,7 +67,7 @@
   (list "-cc-options" (compiler-c-options "-ftrack-macro-expansion=0")
         "-e" compiler-progress-expression))
 
-(def (compiler-build-spec (spec : :list))
+(def (compiler-build-spec spec)
   (map (lambda (item)
          (cond
            ((string? item) (append (list gxc: item) (compiler-gsc-options)))
@@ -83,7 +83,7 @@
 ;;; Report completed imports, not elapsed-time heartbeats, while that real work
 ;;; runs. Report each optimizer-interface boundary; a stuck import still
 ;;; trips the existing idle fence. Preserve the Gerbil importer and its failures.
-(def (call-with-compiler-import-progress (procedure : :procedure) (admit-import void))
+(def (call-with-compiler-import-progress procedure (admit-import void))
   (let ((progress-output (current-output-port))
         (importer (gx#current-expander-module-import))
         (evaluate (gx#current-expander-module-eval))

@@ -3,7 +3,7 @@
 (export parser-source-data write-parser-source-data source-data-current? parser-source-symbol-text parser-source-sites)
 ;;; Structural reader-site protocol shared by declaration and mutation witnesses.
 ;;; Literal syntax is data. Expansion and hygienic binding remain SDK duties.
-(def (parser-source-sites form (selected? : :procedure))
+(def (parser-source-sites form selected?)
   (cond ((not (pair? form)) '())
         ((memq (car form) '(quote quote-syntax syntax)) '())
         (else
@@ -23,7 +23,7 @@
                       (string->list (symbol->string name))))
     (error "invalid source-data identifier" name))
   (symbol->string name))
-(def (quoted-text (value : :string))
+(def (quoted-text value)
   ;; This boundary emits Lean strings, whose control escapes differ from
   ;; Scheme's hexadecimal escape syntax. Preserve scalar contents exactly.
   (call-with-output-string
@@ -75,7 +75,7 @@
     (append (list "namespace " namespace "\nopen WalkSource\ndef " name " : Datum :=\n")
             (datum-tokens (source-binding-value binding))
             (list "\nend " namespace "\n"))))
-(def (write-parser-source-data bindings (port : :port))
+(def (write-parser-source-data bindings port)
   (unless (and (list? bindings) (pair? bindings)) (error "source data must be nonempty"))
   (let loop ((rest bindings) (seen '()))
     (unless (null? rest)
@@ -88,7 +88,6 @@
   (for-each (lambda (token) (write-string token port))
             (append '("-- Generated reader data; proofs are maintained in separate Lean modules.\nimport ParserEngine.WalkSource\n")
                     (apply append (map binding-tokens bindings)))))
-(def (source-data-current? bindings (path : :string)) => :boolean
-  (if (equal? (call-with-output-string (lambda (port) (write-parser-source-data bindings port)))
-              (call-with-input-file path read-all-as-string))
-    #t #f))
+(def (source-data-current? bindings path)
+  (equal? (call-with-output-string (lambda (port) (write-parser-source-data bindings port)))
+          (call-with-input-file path read-all-as-string)))

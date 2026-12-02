@@ -22,22 +22,28 @@
 
 ;; Indexed identities are dense non-negative integers within one compiler
 ;; domain, so one arbitrary-precision integer is a compact immutable set.
-(def (compiler-index-set-add (set : :integer) (index : :fixnum))
+;; : (-> Integer Fixnum Integer)
+(def (compiler-index-set-add set index)
   (bitwise-ior set (arithmetic-shift 1 index)))
 
-(def (compiler-index-set-singleton (index : :fixnum))
+;; : (-> Fixnum Integer)
+(def (compiler-index-set-singleton index)
   (arithmetic-shift 1 index))
 
-(def (compiler-index-set-union (left : :integer) (right : :integer))
+;; : (-> Integer Integer Integer)
+(def (compiler-index-set-union left right)
   (bitwise-ior left right))
 
-(def (compiler-index-set-difference (set : :integer) (excluded : :integer))
+;; : (-> Integer Integer Integer)
+(def (compiler-index-set-difference set excluded)
   (bitwise-and set (bitwise-not excluded)))
 
-(def (compiler-index-set-empty? set) => :boolean
-  (if (zero? set) #t #f))
+;; : (-> Integer Boolean)
+(def (compiler-index-set-empty? set)
+  (zero? set))
 
-(def (compiler-index-set-member? (set : :integer) (index : :fixnum)) => :boolean
+;; : (-> Integer Fixnum Boolean)
+(def (compiler-index-set-member? set index)
   (not (zero? (bitwise-and set (arithmetic-shift 1 index)))))
 
 ;; The public set stays an immutable integer. Wide traversal extracts one
@@ -48,14 +54,15 @@
 ;; empty gap from turning two callbacks into a scan of every field.
 (def compiler-index-field-width (integer-length (##greatest-fixnum)))
 
-(def (compiler-index-set-for-each (set : :integer) (procedure : :procedure))
+;; : (-> Integer Procedure Void)
+(def (compiler-index-set-for-each set procedure)
   (def (direct)
     (let loop ((rest set))
       (unless (zero? rest)
         (let (index (first-set-bit rest))
           (procedure index)
           (loop (bitwise-and rest (- rest 1)))))))
-  (def (visit (field : :fixnum) (offset : :fixnum))
+  (def (visit field offset)
     (let loop ((rest field))
       (unless (zero? rest)
         (let (index (first-set-bit rest))
@@ -83,7 +90,7 @@
 ;; at most once, including self edges, cycles and overlapping initial roots.
 ;; Only new neighbors are enumerated; membership and union operate once per
 ;; expanded nonempty row instead of once per outgoing edge.
-(def (compiler-index-set-reachable (initial : :integer) (edges : :vector))
+(def (compiler-index-set-reachable initial edges)
   (let ((reached initial) (queue (stdq-make-Queue)))
     (compiler-index-set-for-each initial (lambda (node) (stdq-enqueue! queue node)))
     (let drain ()
@@ -101,7 +108,7 @@
 ;; owns a graph-sized cache (#f means absent) and must not reuse it with another
 ;; graph. Every cached entry is an exact singleton closure; cache and output
 ;; lifetime are local to the compiler invocation.
-(def (compiler-index-set-reachable/memo (initial : :integer) (epsilon-edges : :vector) (cache : :vector))
+(def (compiler-index-set-reachable/memo initial epsilon-edges cache)
   (let (reached 0)
     (compiler-index-set-for-each
      initial
@@ -124,9 +131,7 @@
 ;; Input IDs are never mutated. Final IDs follow first-seen node order.
 ;; Signature callbacks read the current IDs only during the call: internal
 ;; round buffers are reused. The returned vector is owned by this invocation.
-(def (compiler-index-partition-refine (initial : :vector) (initial-count : :fixnum)
-                                      (signature : :procedure) (visit-successors : :procedure)
-                                      (observe : :procedure))
+(def (compiler-index-partition-refine initial initial-count signature visit-successors observe)
   (let* ((count (vector-length initial))
          (sizes (make-vector count 0))
          ;; -1: unseen, -2: split, otherwise the first new group identity.
@@ -183,7 +188,8 @@
 
 ;; Materialize in canonical catalog order through the standard library's
 ;; linear list builder.
-(def (compiler-index-set->ordered-values (set : :integer) (values : :vector))
+;; : (-> Integer Vector List)
+(def (compiler-index-set->ordered-values set values)
   (with-list-builder (collect!)
     (compiler-index-set-for-each
      set
@@ -192,19 +198,19 @@
 
 ;; A source-order scan conses offsets into descending lists. Freeze once so
 ;; repeated forward queries can use binary search without copying any suffix.
-(def (compiler-position-index-add! (table :~ hash-table?) (keys : :list) key position)
+(def (compiler-position-index-add! table keys key position)
   (let (positions (hash-get table key))
     (unless positions (set! keys (cons key keys)))
     (hash-put! table key (cons position (or positions '())))
     keys))
 
-(def (compiler-position-index-freeze! (table :~ hash-table?) (keys : :list))
+(def (compiler-position-index-freeze! table keys)
   (for-each (lambda (key)
               (hash-put! table key (list->vector (hash-get table key))))
             keys))
 
 ;; Vectors are descending; return the first source position at or after from.
-(def (compiler-position-vector-next positions (from : :fixnum))
+(def (compiler-position-vector-next positions from)
   (and positions
        (let search ((low 0) (high (vector-length positions)))
          (if (< low high)
@@ -214,20 +220,17 @@
                (search low middle)))
            (and (> low 0) (vector-ref positions (- low 1)))))))
 
-(def (ascii-lower-byte (value : :fixnum))
+(def (ascii-lower-byte value)
   (if (and (<= 65 value) (<= value 90)) (+ value 32) value))
 
 ;; Compare a prefix in place so noncandidate source lines allocate no key.
-(def (compiler-u8vector-prefix? (bytes : :u8vector) (from : :fixnum) (until : :fixnum)
-                                (prefix : :u8vector) ascii-ci?)
-  => :boolean
-  (if (let (size (u8vector-length prefix))
-        (and (<= (+ from size) until)
-             (let compare ((index 0))
-               (or (= index size)
-                   (and (let ((actual (u8vector-ref bytes (+ from index)))
-                              (expected (u8vector-ref prefix index)))
-                          (= (if ascii-ci? (ascii-lower-byte actual) actual)
-                             (if ascii-ci? (ascii-lower-byte expected) expected)))
-                        (compare (+ index 1)))))))
-    #t #f))
+(def (compiler-u8vector-prefix? bytes from until prefix ascii-ci?)
+  (let (size (u8vector-length prefix))
+    (and (<= (+ from size) until)
+         (let compare ((index 0))
+           (or (= index size)
+               (and (let ((actual (u8vector-ref bytes (+ from index)))
+                          (expected (u8vector-ref prefix index)))
+                      (= (if ascii-ci? (ascii-lower-byte actual) actual)
+                         (if ascii-ci? (ascii-lower-byte expected) expected)))
+                    (compare (+ index 1))))))))

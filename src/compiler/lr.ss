@@ -37,6 +37,8 @@
 (def +lr-eof+ '(terminal eof))
 
 ;; union-values
+;;   : (forall (a) (-> [a] [a] [a]))
+;;   : (-> List List List)
 ;;   | doc m%
 ;;       `union-values` preserves the left sequence, including existing duplicates,
 ;;       and appends only values not yet observed while scanning the right list.
@@ -48,14 +50,14 @@
 ;;       ;; => (a b c)
 ;;       ```
 ;;     %
-(def (union-values (left : :list) (right : :list))
+(def (union-values left right)
   (foldl (lambda (value found) (append-unique found value)) left right))
 
-(def (alist-ref (rows : :list) (key : :symbol) (default #f))
+(def (alist-ref rows key (default #f))
   (let (entry (assq key rows))
     (if entry (cdr entry) default)))
 
-(def (alist-set (rows : :list) (key : :symbol) value)
+(def (alist-set rows key value)
   (let (updated? #f)
     (let (next
           (map (lambda (entry)
@@ -67,16 +69,16 @@
                rows))
       (if updated? next (foldr cons (list (cons key value)) rows)))))
 
-(def (terminal-symbol? value) => :boolean
-  (if (and (pair? value) (eq? (car value) 'terminal)) #t #f))
+(def (terminal-symbol? value)
+  (and (pair? value) (eq? (car value) 'terminal)))
 
-(def (nonterminal-symbol? value) => :boolean
-  (if (and (pair? value) (eq? (car value) 'nonterminal)) #t #f))
+(def (nonterminal-symbol? value)
+  (and (pair? value) (eq? (car value) 'nonterminal)))
 
-(def (nonterminal-name (value : :pair)) (cadr value))
+(def (nonterminal-name value) (cadr value))
 
-(def (marked-symbol? value) => :boolean
-  (if (and (pair? value) (eq? (car value) 'marked)) #t #f))
+(def (marked-symbol? value)
+  (and (pair? value) (eq? (car value) 'marked)))
 
 (def (base-symbol value)
   (if (marked-symbol? value) (cadr value) value))
@@ -86,46 +88,42 @@
 
 ;;; Canonical semantic names have one contract for prepared and generated
 ;;; execution. Validate a proper chain before either owner publishes a product.
-(def (operand-actions-valid? actions) => :boolean
-  (if (and (list? actions)
-           (every (lambda (action)
-                    (match action
-                      (['field (? symbol?)] #t)
-                      (['alias (? symbol?)] #t)
-                      (_ #f)))
-                  actions))
-    #t #f))
+(def (operand-actions-valid? actions)
+  (and (list? actions)
+       (every (lambda (action)
+                (match action
+                  (['field (? symbol?)] #t)
+                  (['alias (? symbol?)] #t)
+                  (_ #f)))
+              actions)))
 
-(def (operand-add-action value (action : :pair))
+(def (operand-add-action value action)
   (if (marked-symbol? value)
     (list 'marked (cadr value) (append (caddr value) (list action)))
     (list 'marked value (list action))))
 
 ;;; Validate the producer's closed algebra before indexing or selecting an
 ;;; executor. These checks belong to canonical IR, not a backend policy.
-(def (layout-end-action? action) => :boolean
+(def (layout-end-action? action)
   ;; Classification after admission is constant work in the request path.
-  (if (or (eq? action 'layout-end)
-          (and (pair? action) (eq? (car action) 'layout-end)))
-    #t #f))
+  (or (eq? action 'layout-end)
+      (and (pair? action) (eq? (car action) 'layout-end))))
 
-(def (canonical-layout-end-action? action) => :boolean
-  (if (or (eq? action 'layout-end)
-          (and (list? action) (pair? action) (pair? (cdr action))
-               (eq? (car action) 'layout-end)
-               (every (lambda (boundary)
-                        (and (string? boundary) (positive? (string-length boundary))))
-                      (cdr action))))
-    #t #f))
+(def (canonical-layout-end-action? action)
+  (or (eq? action 'layout-end)
+      (and (list? action) (pair? action) (pair? (cdr action))
+           (eq? (car action) 'layout-end)
+           (every (lambda (boundary)
+                    (and (string? boundary) (positive? (string-length boundary))))
+                  (cdr action)))))
 
-(def (canonical-base-symbol? value) => :boolean
-  (if (match value
-        (['nonterminal (? symbol?)] #t)
-        (['terminal 'token (? symbol?)] #t)
-        (['terminal (or 'literal 'layout-start 'layout-next) (? string? text)]
-         (positive? (string-length text)))
-        (_ #f))
-    #t #f))
+(def (canonical-base-symbol? value)
+  (match value
+    (['nonterminal (? symbol?)] #t)
+    (['terminal 'token (? symbol?)] #t)
+    (['terminal (or 'literal 'layout-start 'layout-next) (? string? text)]
+     (positive? (string-length text)))
+    (_ #f)))
 
 (def (validate-canonical-operand operand)
   (match operand
@@ -139,9 +137,11 @@
 
 (include "lr-semantics.ssi")
 
-(def (make-production (id : :fixnum) (lhs : :symbol) (rhs : :list) action precedence)
+(def (make-production id lhs rhs action precedence)
   (list id lhs rhs action precedence))
 ;; production-id
+;;   : (forall (a) (-> [a] a))
+;;   : (-> List Fixnum)
 ;;   | doc m%
 ;;       `production-id` returns the immutable production-table offset.
 ;;
@@ -152,8 +152,10 @@
 ;;       ;; => stable production table offset
 ;;       ```
 ;;     %
-(def (production-id (value : :pair)) (car value))
+(def (production-id value) (car value))
 ;; production-lhs
+;;   : (forall (a) (-> [a] a))
+;;   : (-> List Symbol)
 ;;   | doc m%
 ;;       `production-lhs` returns the production's nonterminal owner.
 ;;
@@ -164,8 +166,10 @@
 ;;       ;; => declared nonterminal owner
 ;;       ```
 ;;     %
-(def (production-lhs (value : :pair)) (cadr value))
+(def (production-lhs value) (cadr value))
 ;; production-rhs
+;;   : (forall (a) (-> [a] [a]))
+;;   : (-> List List)
 ;;   | doc m%
 ;;       `production-rhs` returns operands in declaration order.
 ;;
@@ -176,8 +180,10 @@
 ;;       ;; => source-ordered operands
 ;;       ```
 ;;     %
-(def (production-rhs (value : :pair)) (caddr value))
+(def (production-rhs value) (caddr value))
 ;; production-action
+;;   : (forall (a) (-> [a] a))
+;;   : (-> List Symbol)
 ;;   | doc m%
 ;;       `production-action` returns the canonical reduction action.
 ;;
@@ -188,8 +194,10 @@
 ;;       ;; => canonical reduction action
 ;;       ```
 ;;     %
-(def (production-action (value : :pair)) (cadddr value))
+(def (production-action value) (cadddr value))
 ;; production-precedence
+;;   : (forall (a) (-> [a] (Maybe a)))
+;;   : (-> List (Maybe Pair))
 ;;   | doc m%
 ;;       `production-precedence` projects the optional static conflict policy.
 ;;
@@ -200,11 +208,13 @@
 ;;       ;; => precedence pair or #f
 ;;       ```
 ;;     %
-(def (production-precedence (value : :pair)) (car (cddddr value)))
+(def (production-precedence value) (car (cddddr value)))
 
 ;;; Lowers grammar algebra into one indexed production table with the augmented root first.
 ;;; Rule order and operand actions are preserved because they determine conflict resolution.
 ;; lower-rules
+;;   : (forall (r) (-> [(Pair Symbol r)] Symbol [List]))
+;;   : (-> List Symbol List)
 ;;   | doc m%
 ;;       `lower-rules` preserves declaration order while assigning production ids.
 ;;
@@ -215,13 +225,13 @@
 ;;       ;; => augmented production zero followed by ordered lowered productions
 ;;       ```
 ;;     %
-(def (lower-rules (rules : :list) (root : :symbol) (allow-dynamic? #f) (observe-origin #f) (observe-proof #f) (declare-name #f))
+(def (lower-rules rules root (allow-dynamic? #f) (observe-origin #f) (observe-proof #f) (declare-name #f))
   (let ((next-id 1)
         (next-synthetic 0)
         (used-names (make-table test: eq?))
         (rule-counts (make-table test: eq?))
         (productions '()))
-    (def (emit-production (lhs : :symbol) (rhs : :list) action precedence (owner : :symbol) path expression proof)
+    (def (emit-production lhs rhs action precedence owner path expression proof)
       (let (production
             (make-production next-id lhs rhs action precedence))
         (when observe-origin
@@ -237,10 +247,10 @@
         (when (eq? (car expression) 'reference)
           (table-set! used-names (cadr expression) #t))
         (for-each reserve-references expression)))
-    (def (claim-name (name : :symbol))
+    (def (claim-name name)
       (and (not (table-ref used-names name #f))
            (begin (table-set! used-names name #t) name)))
-    (def (fresh (owner : :symbol))
+    (def (fresh owner)
       (let loop ()
         (let (name
               (string->symbol
@@ -255,8 +265,8 @@
                 (reserve-references (cadr row))) rules)
     ;; Paths are allocated only for an explicitly requested diagnostic replay.
     ;; Canonical productions retain their existing shape and ordering.
-    (def (child-path path (index : :fixnum)) (and observe-origin (cons index path)))
-    (def (map-children (procedure : :procedure) (children : :list) path)
+    (def (child-path path index) (and observe-origin (cons index path)))
+    (def (map-children procedure children path)
       (if observe-origin
         (let loop ((rest children) (index 0))
           (if (null? rest) '()
@@ -287,7 +297,7 @@
       (step (cons 'choice children)
             (if (zero? index) proof
               (choice-proof (cdr children) (- index 1) proof))))
-    (def (lower-symbol (owner : :symbol) (expression : :pair) precedence path)
+    (def (lower-symbol owner expression precedence path)
       (case (car expression)
         ((literal layout-start layout-next)
          (list 'terminal (car expression) (cadr expression)))
@@ -301,7 +311,7 @@
                      (and observe-proof (lambda (proof) proof))
                      (and observe-proof (identity (list (body expression)))))
            (list 'nonterminal name)))))
-    (def (lower-operand (owner : :symbol) (expression : :pair) precedence path)
+    (def (lower-operand owner expression precedence path)
       (case (car expression)
         ((field)
          (operand-add-action
@@ -312,7 +322,7 @@
           (lower-operand owner (caddr expression) precedence (child-path path 0))
           (list 'alias (cadr expression))))
         (else (lower-symbol owner expression precedence path))))
-    (def (lower-to (lhs : :symbol) (owner : :symbol) (expression : :pair) precedence path (isolated? #t)
+    (def (lower-to lhs owner expression precedence path (isolated? #t)
                    (context #f) (recurrence #f))
       (def (emit lhs rhs action precedence proof)
         (emit-production lhs rhs action precedence owner path expression
@@ -394,7 +404,7 @@
 
 ;;; Publish declarations independently from production rows. Proof recipes are
 ;;; diagnostic-only; ordinary compilation collects just allocated helper names.
-(def (lower-grammar (rules : :list) (root : :symbol) (allow-dynamic? #f))
+(def (lower-grammar rules root (allow-dynamic? #f))
   (let* ((helpers '())
          (productions (lower-rules rules root allow-dynamic? #f #f
                         (lambda (name) (set! helpers (cons name helpers)))))
@@ -405,6 +415,8 @@
 ;;; Freezes ordered productions into the indexed representation shared by
 ;;; fixed-point analysis and runtime reduction; production ids remain offsets.
 ;; production-table
+;;   : (forall (p) (-> [p] [p]))
+;;   : (-> List Vector)
 ;;   | doc m%
 ;;       `production-table` publishes the canonical production index.
 ;;
@@ -415,10 +427,12 @@
 ;;       ;; => vector whose index equals each production id
 ;;       ```
 ;;     %
-(def (production-table (productions : :list))
+(def (production-table productions)
   (list->vector productions))
 
 ;; production-index-by-lhs
+;;   : (forall (p) (-> [p] Table))
+;;   : (-> List Table)
 ;;   | doc m%
 ;;       `production-index-by-lhs` builds the shared nonterminal expansion index.
 ;;
@@ -429,7 +443,7 @@
 ;;       ;; => table of source-ordered productions by lhs
 ;;       ```
 ;;     %
-(def (production-index-by-lhs (productions : :list))
+(def (production-index-by-lhs productions)
   (let (index (make-table test: eq?))
     (for-each
      (lambda (production)
@@ -440,6 +454,9 @@
     index))
 
 ;; production-terminal-catalog
+;; : (forall (p) (-> [p] [(Pair Symbol Fixnum)]))
+;; production-terminal-catalog
+;;   : (-> List List)
 ;;   | doc m%
 ;;       `production-terminal-catalog` binds terminal order to its index.
 ;;
@@ -450,7 +467,7 @@
 ;;       ;; => ordered terminals and their shared index
 ;;       ```
 ;;     %
-(def (production-terminal-catalog (productions : :list))
+(def (production-terminal-catalog productions)
   (let ((seen (make-table test: equal?)))
     (table-set! seen +lr-eof+ #t)
   (let loop-productions ((rest productions) (found (list +lr-eof+)))
@@ -477,7 +494,7 @@
                  (cons symbol next))
                next)))))))))
 
-(def (nonterminals (productions : :list))
+(def (nonterminals productions)
   (let (seen (make-table test: eq?))
   (let loop ((rest productions) (found '()))
     (if (null? rest)
@@ -489,19 +506,19 @@
             (table-set! seen name #t)
             (loop (cdr rest) (cons name found)))))))))
 
-(def (symbol-nullable? symbol (nullable : :table)) => :boolean
-  (if (let (symbol (base-symbol symbol))
-        (and (nonterminal-symbol? symbol)
-             (table-ref nullable (nonterminal-name symbol) #f)))
-    #t #f))
+(def (symbol-nullable? symbol nullable)
+  (let (symbol (base-symbol symbol))
+    (and (nonterminal-symbol? symbol)
+         (table-ref nullable (nonterminal-name symbol) #f))))
 
-(def (rhs-nullable? (rhs : :list) (nullable : :table)) => :boolean
-  (if (let loop ((rest rhs))
-        (or (null? rest)
-            (and (symbol-nullable? (car rest) nullable)
-                 (loop (cdr rest)))))
-    #t #f))
+(def (rhs-nullable? rhs nullable)
+  (let loop ((rest rhs))
+    (or (null? rest)
+        (and (symbol-nullable? (car rest) nullable)
+             (loop (cdr rest))))))
 
+;; sequence-nullable?
+;; : (-> List Table Boolean)
 (def sequence-nullable? rhs-nullable?)
 
 ;;; Validate original repetition operands with the lowered grammar's converged
@@ -510,7 +527,7 @@
 (def current-grammar-source-map (make-parameter '()))
 (defstruct nullable-origin-task (owner expression path references) final: #t)
 
-(def (rule-index-by-lhs (rules : :list))
+(def (rule-index-by-lhs rules)
   (let (rows (make-table test: eq?))
     ;; Reverse the input, then prepend: preserve all declarations in source order.
     (for-each (lambda (row)
@@ -519,7 +536,7 @@
               (reverse rules))
     rows))
 
-(def (validate-resolved-repetitions (rules : :list) (nullable : :table))
+(def (validate-resolved-repetitions rules nullable)
   (def source-map (current-grammar-source-map))
   (def rule-sources (let (entry (assq 'rule source-map)) (if entry (cdr entry) '())))
   (def (occurrence owner path)
@@ -622,6 +639,9 @@
 ;;; Computes nullable nonterminals to a monotone fixed point; the returned list
 ;;; and membership table are materialized after the dependency worklist drains.
 ;; compute-nullable
+;; : (forall (p) (-> [p] [(Pair Symbol Datum)]))
+;; compute-nullable
+;;   : (-> List List)
 ;;   | doc m%
 ;;       `compute-nullable` derives the complete nullable nonterminal set.
 ;;
@@ -637,7 +657,7 @@
 ;;; coalesce while queued, so a name's dependencies are visited at most twice.
 (defstruct completion-clause (owner nullable-remaining productive-remaining) final: #t)
 
-(def (compute-completion (productions : :list))
+(def (compute-completion productions)
   (let* ((names (nonterminals productions))
          (count (length names))
          (indices (make-table test: eq?))
@@ -646,7 +666,7 @@
          (dependents (make-vector count '()))
          (work '()))
     (for-each (lambda (name index) (table-set! indices name index)) names (iota count))
-    (def (publish! (index : :fixnum) (bits : :fixnum))
+    (def (publish! index bits)
       (let* ((before (vector-ref facts index))
              (delta (bitwise-and bits (bitwise-not before))))
         (unless (zero? delta)
@@ -709,12 +729,12 @@
       (values (reverse nullable-names) nullable (reverse productive-names) productive))))
 
 ;;; Standalone observations are projections of the same completed solution.
-(def (compute-nullable (productions : :list))
+(def (compute-nullable productions)
   (let-values (((nullable nullable-index _productive _productive-index)
                 (compute-completion productions)))
     (values nullable nullable-index)))
 
-(def (compute-productive (productions : :list))
+(def (compute-productive productions)
   (let-values (((_nullable _nullable-index productive productive-index)
                 (compute-completion productions)))
     (values productive productive-index)))
@@ -722,7 +742,7 @@
 ;;; LR parser entries require a finite derivation. Dead alternatives/rules stay
 ;;; in the CFG; only an unproductive selected start is an admission error.
 ;;; Explain blockers in selected author expressions, never synthetic helpers.
-(def (validate-resolved-start (rules : :list) (root : :symbol) (productive : :table))
+(def (validate-resolved-start rules root productive)
   (unless (table-ref productive root #f)
     (let ((rows (make-table test: eq?))
           (seen (make-table test: eq?))
@@ -786,13 +806,15 @@
              (list (cons 'startOrigin (origin root '()))
                    (cons 'unproductiveRuleBlockers (reverse blockers)))))))
 
-(def (symbol-first symbol (first : :table))
+(def (symbol-first symbol first)
   (let (symbol (base-symbol symbol))
     (if (terminal-symbol? symbol)
       (list symbol)
       (table-ref first (nonterminal-name symbol) '()))))
 
-(def (sequence-first-from (symbols : :list) (first : :table) (nullable : :table) tail-lookahead (found : :list))
+;; sequence-first-from
+;; : (-> List Table Table (Maybe Datum) List List)
+(def (sequence-first-from symbols first nullable tail-lookahead found)
   (cond
    ((null? symbols)
     (if tail-lookahead (append-unique found tail-lookahead) found))
@@ -805,6 +827,10 @@
         next)))))
 
 ;; sequence-first
+;; : (-> List Table Table (Maybe Datum) List)
+;; sequence-first
+;;   : (forall (a) (-> [a] Table Table a [a]))
+;;   : (-> List Table Table Datum List)
 ;;   | doc m%
 ;;       `sequence-first` resolves terminals through nullable prefixes.
 ;;
@@ -815,12 +841,15 @@
 ;;       ;; => terminals reachable from the sequence prefix
 ;;       ```
 ;;     %
-(def (sequence-first (symbols : :list) (first : :table) (nullable : :table) (tail-lookahead #f))
+(def (sequence-first symbols first nullable (tail-lookahead #f))
   (sequence-first-from symbols first nullable tail-lookahead '()))
 
 ;;; Computes FIRST terminal sets after nullable convergence. Delta propagation
 ;;; completes before canonical terminal rows and their lookup table are published.
 ;; compute-first
+;; : (forall (p) (-> [p] Table [(Pair Symbol Datum)]))
+;; compute-first
+;;   : (-> List Table List)
 ;;   | doc m%
 ;;       `compute-first` derives canonical FIRST sets for every nonterminal.
 ;;
@@ -831,7 +860,7 @@
 ;;       ;; => ordered FIRST rows and their completed lookup index
 ;;       ```
 ;;     %
-(def (compute-first (productions : :list) (nullable : :table))
+(def (compute-first productions nullable)
   (let-values (((terminal-values terminal-index)
                 (production-terminal-catalog productions)))
     (let* ((names (nonterminals productions))
@@ -843,7 +872,7 @@
            (edges (make-table test: eqv?))
            (work '()))
       (for-each (lambda (name index) (table-set! name-index name index)) names (iota count))
-      (def (merge! (index : :fixnum) (mask : :integer))
+      (def (merge! index mask)
         (let* ((before (vector-ref first-masks index))
                (after (compiler-index-set-union before mask)))
           (unless (= before after)
@@ -853,7 +882,7 @@
                            (compiler-index-set-union waiting
                              (compiler-index-set-difference after before)))
               (when (zero? waiting) (set! work (cons index work)))))))
-      (def (depend! (name : :symbol) (target : :fixnum))
+      (def (depend! name target)
         (let (source (table-ref name-index name #f))
           ;; An undefined source has no FIRST facts. Retain the existing empty
           ;; lookup semantics; reference admission remains a separate owner.
@@ -903,6 +932,8 @@
 ;;; Reads a field from the canonical LR spec association list without deriving
 ;;; alternate state; absent fields remain false and therefore fail closed.
 ;; lr-spec-ref
+;;   : (forall (k v) (-> [(Pair k v)] k (Maybe v)))
+;;   : (-> Alist Symbol Datum)
 ;;   | doc m%
 ;;       `lr-spec-ref` projects one canonical LR spec field by symbolic key.
 ;;
@@ -913,5 +944,5 @@
 ;;       ;; => the immutable action-table vector, or #f when absent
 ;;       ```
 ;;     %
-(def (lr-spec-ref (spec : :list) (key : :symbol))
+(def (lr-spec-ref spec key)
   (alist-ref spec key))

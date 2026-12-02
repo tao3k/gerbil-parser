@@ -2,7 +2,7 @@
 ;;; Engine-owned persistent event instructions. No mutable instruction buffer
 ;;; is exposed. Semantic frames share bodies; token instructions reuse tokens.
 (import (only-in ./token token? token-kind token-lexeme token-start token-end))
-(export event-code-branch event-code-chunk event-field-frame event-program-value event-program-inspect event-program-value? event-program-value-kind event-program-value-start
+(export event-program-inspect event-program-value? event-program-value-kind event-program-value-start
         event-program-value-end event-program-value-code
         event-program-token event-program-append event-program-append/avl event-program-relocate
         event-program-field event-program-node-value event-program-fragment-value
@@ -32,7 +32,7 @@
         ((event-code-view? code)
          (if (= (event-program-sequence-arity code) 1) 1 (+ +event-chunk-capacity+ 1)))
         (else 1)))
-(def (event-block-join left right) => event-code-chunk
+(def (event-block-join left right)
   (let* ((left-width (event-block-width left)) (right-width (event-block-width right))
          (items (make-vector (+ left-width right-width))))
     (def (copy-block code width offset)
@@ -54,11 +54,11 @@
 (def (event-program-sequence-height code)
   (if (event-code-append? code) (event-code-append-height code)
     (event-rope-height code)))
-(def (event-branch left right) => event-code-branch
+(def (event-branch left right)
   (make-event-code-branch left right (event-program-sequence-start left 0)
     (event-program-sequence-end right 0)
     (+ 1 (max (event-rope-height left) (event-rope-height right)))))
-(def (event-balance left right) => event-code-branch
+(def (event-balance left right)
   (let ((left-height (event-rope-height left))
         (right-height (event-rope-height right)))
     (cond
@@ -96,7 +96,7 @@
 ;;; Equal-rank complete leaf blocks form binary digits, newest first.
 ;;; Carry merges share their operands. Along a linear append chain the total
 ;;; carry count is linear; repeated branches from one old root may cost log N.
-(def (event-append-block (blocks : :list) block) => :pair
+(def (event-append-block blocks block)
   (if (and (pair? blocks) (= (event-rope-height (car blocks)) (event-rope-height block)))
     (event-append-block (cdr blocks) (event-branch (car blocks) block))
     (cons block blocks)))
@@ -139,17 +139,17 @@
         ((or (not right) (null? right)) left)
         ((= (event-program-sequence-arity right) 1) (event-snoc left right))
         (else (event-rope-join (event-append-tree left) (event-append-tree right)))))
-(def (event-program-relocate code (delta : :fixnum) (moved? #t))
+(def (event-program-relocate code delta (moved? #t))
   (cond ((not code) #f) ((not moved?) code)
         ((event-code-view? code)
          (make-event-code-view (event-code-view-code code)
                                (+ delta (event-code-view-delta code))))
         (else (make-event-code-view code delta))))
-(def (event-program-field (name : :symbol) (start : :fixnum) (end : :fixnum) body) => event-field-frame
+(def (event-program-field name start end body)
   (make-event-field-frame name start end body))
-(def (event-program-node-value (kind : :symbol) (start : :fixnum) (end : :fixnum) body) => event-program-value
+(def (event-program-node-value kind start end body)
   (make-event-program-value kind start end body))
-(def (event-program-fragment-value (start : :fixnum) (end : :fixnum) body) => event-program-value
+(def (event-program-fragment-value start end body)
   ;; Flush final trivia before an enclosing field close. Bare tokens do not
   ;; carry this boundary, preserving the original field/trivia order.
   (make-event-program-value #f start end body))
@@ -157,16 +157,15 @@
 ;;; The same DAG is the LR semantic sequence. Node/boundary values and tokens
 ;;; are opaque semantic leaves; field frames freeze their label. Bounds on an
 ;;; append branch are computed once instead of walking its children at actions.
-(def (event-program-sequence? value) => :boolean
-  (if (or (not value) (event-program-value? value) (token? value)
-          (event-field-frame? value) (event-code-branch? value) (event-code-view? value)
-          (event-code-chunk? value) (event-code-append? value))
-    #t #f))
-(def (event-program-sequence-arity value) => :fixnum
+(def (event-program-sequence? value)
+  (or (not value) (event-program-value? value) (token? value)
+      (event-field-frame? value) (event-code-branch? value) (event-code-view? value)
+      (event-code-chunk? value) (event-code-append? value)))
+(def (event-program-sequence-arity value)
   (cond ((not value) 0)
         ((event-code-view? value) (event-program-sequence-arity (event-code-view-code value)))
         ((or (event-code-branch? value) (event-code-chunk? value) (event-code-append? value)) 2) (else 1)))
-(def (event-program-sequence-bound value (default-offset : :fixnum) (end? : :boolean))
+(def (event-program-sequence-bound value default-offset end?)
   (cond
    ((not value) default-offset)
    ((event-code-view? value)
@@ -184,18 +183,18 @@
     ((if end? event-program-value-end event-program-value-start) value))
    ((token? value) ((if end? token-end token-start) value))
    (else (error "invalid event semantic sequence"))))
-(def (event-program-sequence-start value (default-offset : :fixnum))
+(def (event-program-sequence-start value default-offset)
   (event-program-sequence-bound value default-offset #f))
-(def (event-program-sequence-end value (default-offset : :fixnum))
+(def (event-program-sequence-end value default-offset)
   (event-program-sequence-bound value default-offset #t))
-(def (event-program-sequence-field? value) => :boolean
+(def (event-program-sequence-field? value)
   (if (event-code-view? value)
     (event-program-sequence-field? (event-code-view-code value))
-    (if (event-field-frame? value) #t #f)))
+    (event-field-frame? value)))
 
 ;;; This visitor is the explicit materialization boundary, not a reduction.
 ;;; Preserve relocation provenance even when its summed offset is zero.
-(def (event-program-sequence-for-each (visit : :procedure) sequence)
+(def (event-program-sequence-for-each visit sequence)
   (let loop ((current sequence) (delta 0) (moved? #f) (pending '()))
     (cond
      ((event-code-view? current)
@@ -325,7 +324,7 @@
              (walk (event-code-branch-right code) delta moved? (+ depth 1)))
             (else (error "invalid event instruction"))))
          (walk initial-code 0 #f 0)))))
-(def (event-program-walk (visit : :procedure) code)
+(def (event-program-walk visit code)
   (event-program-walk/inline
    (lambda (operation name offset delta moved? state)
      (visit operation name offset delta moved?)) code))

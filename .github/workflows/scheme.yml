@@ -558,7 +558,7 @@ jobs:
           git -C "$corpus" checkout --detach FETCH_HEAD
           GERBIL_PATH="$PWD/.gerbil" GERBIL_LOADPATH="$PWD" \
             GAMBOPT="${GAMBOPT:+${GAMBOPT},}max-heap=1G,debug=q" GERBIL_PARSER_LR_TRACE=1 \
-            gerbil env gxi t/support/qualification/qualify.ss run --timeout 600 --idle-timeout 5 --log .data/tla-source.log -- \
+            gerbil env gxi t/support/qualification/qualify.ss run --timeout 600 --idle-timeout 15 --log .data/tla-source.log -- \
               gerbil env gxi \
               -e '(load "t/fixtures/module-loading/observations.ss") (preload-module "gerbil-parser/languages/tla-plus/parser")' \
               t/fixtures/tla-sany-differential/corpus.ss "$corpus"

@@ -14,6 +14,7 @@ prelude: :gerbil/core
     "text/line-structure"
     "graph-support/projection"
     "execution/artifact"
+    "execution/unparse"
     "text/source-lines"
     "execution/actor"
     "language-support/testing"
@@ -43,4 +44,4 @@ prelude: :gerbil/core
   (lr-parser)
   (incremental)
   :load-modules "./language-support" mode: explicit mount: LanguageSupport
-  (rust) (event-fold) (source-fragments))
+  (rust) (event-fold) (source-fragments) (unparse))

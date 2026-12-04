@@ -7,11 +7,13 @@
                  token-event-lexeme token-event-token-kind)
         (only-in ./token make-token))
 (export parse-artifact->cst
+        make-syntax-node
         syntax-node?
         syntax-node-kind
         syntax-node-start
         syntax-node-end
         syntax-node-children
+        make-syntax-field
         syntax-field?
         syntax-field-name
         syntax-field-start

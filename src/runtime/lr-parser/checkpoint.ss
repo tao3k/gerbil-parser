@@ -61,7 +61,7 @@
   ((_ #t input) (if input (list input) '())))
 
 (defrule (define-lr-driver policy scalar? name)
-  (def (name (checkpoint : lr-checkpoint) action-budget observability
+  (def (name (checkpoint :- lr-checkpoint) action-budget observability
                           (stop-at-failure? #f) (shift-target #f)
                           (stop-at-fork? #f) (feed-token #f)
                           (next-input #f) (after-shift #f)
@@ -297,7 +297,7 @@
 (define-lr-driver #t #f lr-run-owned-checkpoint)
 (define-lr-driver #t #t lr-run-owned-stream-checkpoint)
 
-(def (lr-run-checkpoint (checkpoint : lr-checkpoint) action-budget observability
+(def (lr-run-checkpoint (checkpoint :- lr-checkpoint) action-budget observability
                         (stop-at-failure? #f) (shift-target #f)
                         (stop-at-fork? #f) (feed-token #f)
                         (next-input #f) (after-shift #f)

@@ -7,27 +7,27 @@
                  token-event-lexeme token-event-token-kind)
         (only-in ./token make-token))
 (export parse-artifact->cst
+        make-syntax-node
         syntax-node?
         syntax-node-kind
         syntax-node-start
         syntax-node-end
         syntax-node-children
+        make-syntax-field
         syntax-field?
         syntax-field-name
         syntax-field-start
         syntax-field-end
         syntax-field-children)
 
-(defstruct syntax-node (kind start end children) transparent: #t)
-(defstruct syntax-field (name start end children) transparent: #t)
+(defstruct syntax-node (kind start end children) transparent: #t final: #t)
+(defstruct syntax-field (name start end children) transparent: #t final: #t)
 ;;; Mutable only while replaying the canonical event stream; frames never
 ;;; escape parse-artifact->cst, and completed children are immutable values.
-(defstruct cst-frame (type identity kind start children) transparent: #t)
+(defstruct cst-frame (type identity kind start children) transparent: #t final: #t)
 
 ;;; Replays accepted artifact events with a private stack and publishes exactly
 ;;; one immutable root only after balanced node and field frames are observed.
-;; parse-artifact->cst
-;; : (-> ParseArtifact SyntaxNode)
 (def (parse-artifact->cst artifact)
   (unless (and (parse-artifact-valid? artifact)
                (parse-artifact-success? artifact))

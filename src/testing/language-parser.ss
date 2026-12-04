@@ -14,7 +14,7 @@
                 (with-catch (lambda (failure) (values #t failure))
                   (lambda ()
                     (call-with-values produce (lambda ignored (values #f #f)))))))
-    (and raised? (not (not (predicate failure))))))
+    (if (and raised? (predicate failure)) #t #f)))
 
 ;;; Finite engine matrices use the same closed property/equality clauses as
 ;;; language fixtures. Empty axes are rejected rather than silently skipping.
@@ -38,10 +38,10 @@
 (def (parser-check-result owner . arguments)
   (unless (parser-check-owner? owner) (error "expected a declared parser check" owner))
   (apply (parser-check-owner-procedure owner) arguments))
-(def (parser-check-procedure owner)
+(def (parser-check-procedure owner) => :procedure
   (unless (parser-check-owner? owner) (error "expected a declared parser check" owner))
   (lambda arguments (apply (parser-check-owner-procedure owner) arguments)))
-(def (parser-test-datum-writer produce)
+(def (parser-test-datum-writer produce) => :procedure
   (unless (procedure? produce) (error "expected a fixture datum producer" produce))
   ;; A subject writer returns structured data; the test support owns its codec
   ;; and the caller's explicit output-port protocol. No console is selected.

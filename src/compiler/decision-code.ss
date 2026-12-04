@@ -2,7 +2,7 @@
 ;;; or action is evaluated by the generator; both retain their caller's scope.
 (export shared-decision-expression)
 
-(def (shared-decision-expression selector rows fallback)
+(def (shared-decision-expression selector (rows : :list) fallback)
   (let ((codes (make-table test: equal?)) (actions '()) (next 0))
     (def (intern expression)
       (or (table-ref codes expression #f)

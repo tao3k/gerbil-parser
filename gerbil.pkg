@@ -1,3 +1,2 @@
 (package: gerbil-parser
- prelude: :tao3k/parser/prelude
- depend: ("github.com/tao3k/gebril-yuanxu@v0.1.0"))
+ depend: ("github.com/tao3k/gebril-yuanxu@742cd32db01c7bfc5505fb402ef0c2c2cd949186"))

@@ -10,9 +10,9 @@
 
 (defstruct language-abi-context
   (id descriptor parser syntax-kind-index terminal-index field-symbols field-index plan source-admission event-row-writer)
-  transparent: #t)
+  transparent: #t final: #t)
 
-(def (descriptor-section descriptor name)
+(def (descriptor-section descriptor (name : :symbol))
   (if (and (source-language? descriptor) (eq? name 'rules)) '()
     (let (row (assq name (if (source-language? descriptor)
                           (source-language-result-catalog descriptor)
@@ -26,7 +26,7 @@
     (if (assq 'unknown rows) rows
       (append rows '((unknown token))))))
 
-(def (indexed-symbols symbols)
+(def (indexed-symbols (symbols : :list))
   (let (table (make-hash-table-eq size: (length symbols)))
     (for-each (lambda (symbol index) (hash-put! table symbol index))
               symbols
@@ -45,7 +45,7 @@
                 (descriptor-section grammar 'rules))))
    from-end?: #t))
 
-(def (prepare-language-abi-context id grammar parser)
+(def (prepare-language-abi-context id grammar (parser : :procedure)) => language-abi-context
   (let (field-symbols (descriptor-field-symbols grammar))
     (make-language-abi-context
      id grammar parser
@@ -73,21 +73,23 @@ C-END
     (error "ABI row exceeds publication buffer" offset)))
 ;;; Bounded ASCII leaves return to Scheme between chunks. Upstream caller
 ;;; storage is stable across polls; no Scheme body pointer survives a leaf.
-(def (ascii-source-bytes? bytes)
-  (and (u8vector? bytes)
-    (let (length (u8vector-length bytes))
-      (let loop ((start 0))
-        (or (= start length)
-          (let (end (min length (+ start 4096)))
-            (and (ascii-source-range? bytes start end) (loop end))))))))
-(def (copy-ascii-source! bytes source)
-  (and (u8vector? bytes) (string? source)
-       (= (u8vector-length bytes) (string-length source))
-    (let (length (u8vector-length bytes))
-      (let loop ((start 0))
-        (or (= start length)
-          (let (end (min length (+ start 4096)))
-            (and (copy-ascii-source-range! bytes source start end) (loop end))))))))
+(def (ascii-source-bytes? bytes) => :boolean
+  (if (and (u8vector? bytes)
+           (let (length (u8vector-length bytes))
+             (let loop ((start 0))
+               (or (= start length)
+                 (let (end (min length (+ start 4096)))
+                   (and (ascii-source-range? bytes start end) (loop end)))))))
+    #t #f))
+(def (copy-ascii-source! bytes source) => :boolean
+  (if (and (u8vector? bytes) (string? source)
+           (= (u8vector-length bytes) (string-length source))
+           (let (length (u8vector-length bytes))
+             (let loop ((start 0))
+               (or (= start length)
+                 (let (end (min length (+ start 4096)))
+                   (and (copy-ascii-source-range! bytes source start end) (loop end)))))))
+    #t #f))
 (def (abi-source-text bytes)
   (unless (u8vector? bytes) (error "native source requires byte storage"))
   ;; Every 7-bit byte is its unique UTF-8 scalar encoding, including NUL.
@@ -105,10 +107,11 @@ C-END
                    (equal? (string->utf8 source) bytes))
         (error "native source is not canonical UTF-8"))
       source)))
-(def (unicode-scalar? character)
+(def (unicode-scalar? character) => :boolean
   (let (scalar (char->integer character))
-    (and (<= 0 scalar #x10ffff)
-         (not (<= #xd800 scalar #xdfff)))))
+    (if (and (<= 0 scalar #x10ffff)
+             (not (<= #xd800 scalar #xdfff)))
+      #t #f)))
 (begin-foreign
  (namespace ("gerbil-parser/src/ffi/language-abi-context#"
              copy-ascii-source-range! ascii-source-range? pack-abi-row!))

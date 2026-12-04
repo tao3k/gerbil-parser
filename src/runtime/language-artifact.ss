@@ -15,24 +15,23 @@
 (def +compiled-language-artifact-prefix+
   "gerbil-parser/compiled-language-artifacts/")
 
-(def (trace-artifact phase schema count)
+(def (trace-artifact (phase : :symbol) (schema : :string) (count : :fixnum))
   (when (equal? (getenv "GERBIL_PARSER_LR_TRACE" #f) "1")
     (displayln "[gerbil-parser-artifact] phase=" phase " schema=" schema " count=" count)
     (force-output)))
 
-;; : (-> Datum Boolean)
-(def (sha256-identity? value)
-  (and (string? value)
-       (= (string-length value) 71)
-       (string=? (substring value 0 7) "sha256:")
-       (let lp ((index 7))
-         (or (= index 71)
-             (and (memv (string-ref value index)
-                        '(#\0 #\1 #\2 #\3 #\4 #\5 #\6 #\7 #\8 #\9
-                          #\a #\b #\c #\d #\e #\f))
-                  (lp (fx+ index 1)))))))
+(def (sha256-identity? value) => :boolean
+  (if (and (string? value)
+           (= (string-length value) 71)
+           (string=? (substring value 0 7) "sha256:")
+           (let lp ((index 7))
+             (or (= index 71)
+                 (and (memv (string-ref value index)
+                            '(#\0 #\1 #\2 #\3 #\4 #\5 #\6 #\7 #\8 #\9
+                              #\a #\b #\c #\d #\e #\f))
+                      (lp (fx+ index 1))))))
+    #t #f))
 
-;; : (-> String String)
 (def (sha256-identity-filename digest)
   (unless (sha256-identity? digest)
     (error "invalid compiled language artifact digest" digest))
@@ -41,12 +40,10 @@
   ;; not a valid filename component on every supported platform.
   (string-append "sha256-" (substring digest 7 71)))
 
-;; : (-> String String)
 (def (compiled-language-artifact-relative-path digest)
   (string-append +compiled-language-artifact-prefix+
                  (sha256-identity-filename digest) ".gir.z"))
 
-;; : (-> String List Void)
 (def (validate-compiled-language-artifact-locator expected-schema locator)
   (unless (and (string? expected-schema)
                (list? locator)
@@ -59,10 +56,8 @@
     (error "invalid compiled language artifact locator"
            expected-schema locator)))
 
-;; : (forall (a) (-> String List U8Vector String [(Pair Symbol a)]))
-;; : (-> String List U8Vector String Alist)
 (def (decode-compiled-language-artifact
-      expected-schema locator compressed origin)
+      expected-schema locator (compressed : :u8vector) origin)
   (validate-compiled-language-artifact-locator expected-schema locator)
   (trace-artifact 'decode expected-schema (u8vector-length compressed))
   (let* ((relative-path (car locator))
@@ -96,8 +91,6 @@
 ;;; datum framing, and schema must agree before generated LR state is exposed.
 ;; The roots variant makes the complete storage admission independently
 ;; testable without mutating Gerbil's process-global load path.
-;; : (forall (a) (-> String [String] [String] [(Pair Symbol a)]))
-;; : (-> String List List Alist)
 (def (load-compiled-language-artifact/roots expected-schema locator roots)
   (validate-compiled-language-artifact-locator expected-schema locator)
   (unless (and (list? roots)
@@ -116,16 +109,12 @@
 ;;; AOT language packs carry the same compressed, content-addressed bytes in
 ;;; their module image. Runtime selection therefore consumes the linked
 ;;; language without consulting compiler caches or filesystem sidecars.
-;; : (forall (a) (-> String [String] U64Vector [(Pair Symbol a)]))
-;; : (-> String List U64Vector Alist)
 (def (load-compiled-language-artifact/embedded expected-schema locator encoded)
   (unless (u64vector? encoded)
     (error "invalid embedded compiled language artifact" expected-schema))
   (decode-compiled-language-artifact
    expected-schema locator (unpack-language-artifact-image encoded) 'aot-image))
 
-;; : (forall (a) (-> String [String] [(Pair Symbol a)]))
-;; : (-> String List Alist)
 (def (load-compiled-language-artifact expected-schema locator)
   (load-compiled-language-artifact/roots
    expected-schema locator

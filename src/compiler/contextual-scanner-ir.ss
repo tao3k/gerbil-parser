@@ -15,88 +15,93 @@
 
 (def +contextual-scanner-ir-schema+ "gerbil-parser.contextual-scanner-ir.v1")
 
-(def (contextual-scanner-ir-ref ir key)
+(def (contextual-scanner-ir-ref (ir : :list) (key : :symbol))
   (let (row (assq key ir)) (and row (cdr row))))
 
-(def (nonempty-strings? values)
-  (and (pair? values) (list? values)
-       (andmap (lambda (value)
-                 (and (string? value) (> (string-length value) 0)))
-               values)))
+(def (nonempty-strings? items) => :boolean
+  (if (and (pair? items) (list? items)
+           (andmap (lambda (value)
+                     (and (string? value) (> (string-length value) 0)))
+                   items))
+    #t #f))
 
-(def (unique-by? values project)
-  (let loop ((rest values) (seen '()))
-    (or (null? rest)
-        (let (key (project (car rest)))
-          (and (not (member key seen))
-               (loop (cdr rest) (cons key seen)))))))
+(def (unique-by? items (project : :procedure)) => :boolean
+  (if (let loop ((rest items) (seen '()))
+        (or (null? rest)
+            (let (key (project (car rest)))
+              (and (not (member key seen))
+                   (loop (cdr rest) (cons key seen))))))
+    #t #f))
 
-(def (matcher? expression)
-  (match expression
-    (['literal value]
-     (and (string? value) (> (string-length value) 0)))
-    (['literals values] (nonempty-strings? values))
-    (['unless-prefix prefixes exceptions child]
-     (and (nonempty-strings? prefixes) (list? exceptions)
-          (or (null? exceptions) (nonempty-strings? exceptions)) (pair? child) (not (eq? (car child) 'unless-prefix)) (matcher? child)))
-    (['line-prefix prefix separator]
-     (and (string? prefix) (positive? (string-length prefix))
-          (string? separator) (= (string-length separator) 1)
-          (not (memv (string-ref separator 0) (string->list prefix)))))
-    ((or ['marker-line-at separator] ['body-line-at separator])
-     (and (string? separator) (= (string-length separator) 1)))
-    (['horizontal-whitespace+] #t)
-    (['newline] #t)
-    (['newline-one] #t)
-    (['identifier] #t)
-    (['marker-line] #t)
-    (['body-line] #t)
-    (['quoted-string delimiters] (nonempty-strings? delimiters))
-    (['region-word spec] (valid-region-specification? spec))
-    (['balanced-word stops quotes pairs]
-     (and (nonempty-strings? stops)
-          (nonempty-strings? quotes)
-          (andmap (lambda (quote) (= (string-length quote) 1)) quotes)
-          (unique-by? quotes (lambda (quote) quote))
-          (list? pairs)
-          (andmap
-           (lambda (pair)
-             (match pair
-               ([prefix opening closing]
-                (and (string? prefix) (> (string-length prefix) 0)
-                     (char? opening) (char? closing)
-                     (char=? (string-ref prefix
-                                         (- (string-length prefix) 1))
-                             opening)))
-               (else #f)))
-           pairs))
-          (unique-by? pairs car))
-    (else #f)))
+(def (matcher? expression) => :boolean
+  (if (match expression
+        (['literal value]
+         (and (string? value) (> (string-length value) 0)))
+        (['literals values] (nonempty-strings? values))
+        (['unless-prefix prefixes exceptions child]
+         (and (nonempty-strings? prefixes) (list? exceptions)
+              (or (null? exceptions) (nonempty-strings? exceptions)) (pair? child) (not (eq? (car child) 'unless-prefix)) (matcher? child)))
+        (['line-prefix prefix separator]
+         (and (string? prefix) (positive? (string-length prefix))
+              (string? separator) (= (string-length separator) 1)
+              (not (memv (string-ref separator 0) (string->list prefix)))))
+        ((or ['marker-line-at separator] ['body-line-at separator])
+         (and (string? separator) (= (string-length separator) 1)))
+        (['horizontal-whitespace+] #t)
+        (['newline] #t)
+        (['newline-one] #t)
+        (['identifier] #t)
+        (['marker-line] #t)
+        (['body-line] #t)
+        (['quoted-string delimiters] (nonempty-strings? delimiters))
+        (['region-word spec] (valid-region-specification? spec))
+        (['balanced-word stops quotes pairs]
+         (and (nonempty-strings? stops)
+              (nonempty-strings? quotes)
+              (andmap (lambda (quote) (= (string-length quote) 1)) quotes)
+              (unique-by? quotes (lambda (quote) quote))
+              (list? pairs)
+              (andmap
+               (lambda (pair)
+                 (match pair
+                   ([prefix opening closing]
+                    (and (string? prefix) (> (string-length prefix) 0)
+                         (char? opening) (char? closing)
+                         (char=? (string-ref prefix
+                                             (- (string-length prefix) 1))
+                                 opening)))
+                   (else #f)))
+               pairs))
+              (unique-by? pairs car))
+        (else #f))
+    #t #f))
 
-(def (action-matcher-compatible? action matcher)
-  (let (opcode (car (if (eq? (car matcher) 'unless-prefix) (cadddr matcher) matcher)))
-    (match action
-      ('keep (not (memq opcode '(marker-line marker-line-at))))
-      ((or ['expect-marker _] ['expect-marker-in _ _])
-       (memq opcode '(literal literals)))
-      ((or ['enqueue-if-expecting _] ['enqueue-marker-in _ _])
-       (memq opcode '(balanced-word region-word identifier quoted-string)))
-      (['activate-next _] (memq opcode '(newline-one literal)))
-      (['finish-marker _ _] (memq opcode '(marker-line marker-line-at)))
-      (else #f))))
+(def (action-matcher-compatible? action (matcher : :pair)) => :boolean
+  (if (let (opcode (car (if (eq? (car matcher) 'unless-prefix) (cadddr matcher) matcher)))
+        (match action
+          ('keep (not (memq opcode '(marker-line marker-line-at))))
+          ((or ['expect-marker _] ['expect-marker-in _ _])
+           (memq opcode '(literal literals)))
+          ((or ['enqueue-if-expecting _] ['enqueue-marker-in _ _])
+           (memq opcode '(balanced-word region-word identifier quoted-string)))
+          (['activate-next _] (memq opcode '(newline-one literal)))
+          (['finish-marker _ _] (memq opcode '(marker-line marker-line-at)))
+          (else #f)))
+    #t #f))
 
-(def (action? expression modes)
-  (match expression
-    ('keep #t)
-    (['expect-marker strip-tabs?] (boolean? strip-tabs?))
-    (['expect-marker-in strip-tabs? mode] (and (boolean? strip-tabs?) (memq mode modes)))
-    (['enqueue-marker-in policy mode] (and (memq policy '(raw shell-quote-removal)) (memq mode modes)))
-    (['enqueue-if-expecting policy]
-     (memq policy '(raw shell-quote-removal)))
-    (['activate-next body-mode] (memq body-mode modes))
-    (['finish-marker base-mode body-mode]
-     (and (memq base-mode modes) (memq body-mode modes)))
-    (else #f)))
+(def (action? expression (modes : :list)) => :boolean
+  (if (match expression
+        ('keep #t)
+        (['expect-marker strip-tabs?] (boolean? strip-tabs?))
+        (['expect-marker-in strip-tabs? mode] (and (boolean? strip-tabs?) (memq mode modes)))
+        (['enqueue-marker-in policy mode] (and (memq policy '(raw shell-quote-removal)) (memq mode modes)))
+        (['enqueue-if-expecting policy]
+         (memq policy '(raw shell-quote-removal)))
+        (['activate-next body-mode] (memq body-mode modes))
+        (['finish-marker base-mode body-mode]
+         (and (memq base-mode modes) (memq body-mode modes)))
+        (else #f))
+    #t #f))
 
 (def (scan-rule-row rule)
   (list (contextual-scan-rule-name rule)
@@ -109,24 +114,26 @@
 (def (canonical value)
   (call-with-output-string (lambda (port) (write value port))))
 
-(def (valid-dispatch-digest? dispatch)
-  (and (list? dispatch)
-       (string? (contextual-dispatch-ref dispatch 'digest))
-       (equal?
-        (sha256-text
-         (canonical
-          (filter (lambda (row) (not (eq? (car row) 'digest))) dispatch)))
-        (contextual-dispatch-ref dispatch 'digest))))
+(def (valid-dispatch-digest? dispatch) => :boolean
+  (if (and (list? dispatch)
+           (string? (contextual-dispatch-ref dispatch 'digest))
+           (equal?
+            (sha256-text
+             (canonical
+              (filter (lambda (row) (not (eq? (car row) 'digest))) dispatch)))
+            (contextual-dispatch-ref dispatch 'digest)))
+    #t #f))
 
-(def (same-candidate? left right)
-  (and (eq? (contextual-scan-rule-mode left)
-            (contextual-scan-rule-mode right))
-       (equal? (contextual-scan-rule-matcher left)
-               (contextual-scan-rule-matcher right))
-       (= (contextual-scan-rule-rank left)
-          (contextual-scan-rule-rank right))))
+(def (same-candidate? left right) => :boolean
+  (if (and (eq? (contextual-scan-rule-mode left)
+                (contextual-scan-rule-mode right))
+           (equal? (contextual-scan-rule-matcher left)
+                   (contextual-scan-rule-matcher right))
+           (= (contextual-scan-rule-rank left)
+              (contextual-scan-rule-rank right)))
+    #t #f))
 
-(def (validate-deterministic-rules rules)
+(def (validate-deterministic-rules (rules : :list))
   (let loop ((remaining rules))
     (when (pair? remaining)
       (for-each
@@ -138,7 +145,7 @@
        (cdr remaining))
       (loop (cdr remaining)))))
 
-(def (index-dispatch-cells cells)
+(def (index-dispatch-cells (cells : :list))
   (let ((index (make-table test: equal?))
         (missing (gensym 'missing-cell)))
     (for-each
@@ -150,10 +157,10 @@
      cells)
     index))
 
-(def (cell-result index mode position form)
+(def (cell-result (index : :table) (mode : :symbol) (position : :symbol) (form : :symbol))
   (table-ref index (list mode position form) #f))
 
-(def (validate-rule rule modes forms)
+(def (validate-rule rule (modes : :list) (forms : :list))
   (unless (and (contextual-scan-rule? rule)
                (symbol? (contextual-scan-rule-name rule))
                (memq (contextual-scan-rule-mode rule) modes)

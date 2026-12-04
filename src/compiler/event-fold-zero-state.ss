@@ -7,7 +7,7 @@
 ;; predicate in an eliminated consumer branch must not make another consumer
 ;; unavailable. Dropping a cell is admitted only when rerunning specialization
 ;; without that premise produces the identical ordered body. Build-time only.
-(def (fold-zero-state-support forms (complete-zero? #f))
+(def (fold-zero-state-support (forms : :list) (complete-zero? #f))
   (let (plan (fold-zero-state-plan forms complete-zero?))
     (and plan
       (let* ((body (vector-ref plan 1))
@@ -21,13 +21,13 @@
 
 ;; Facts come from each consumer's executed selector, not an all-machine
 ;; idle guard. They are compile-time control-flow facts, never retained state.
-(def (fold-consumer-state-body forms)
+(def (fold-consumer-state-body (forms : :list))
   (let (plan (fold-zero-state-plan forms #t '() #t))
     (if plan (vector-ref plan 1) forms)))
 
 ;;; A single common-byte kernel, not one generated kernel per byte region.
 ;;; The original complete body remains the fallback for every exceptional byte.
-(def (fold-ordinary-state-plan forms cursor)
+(def (fold-ordinary-state-plan (forms : :list) cursor)
   (let* ((idle (fold-zero-state-plan forms))
          (body (if idle (vector-ref idle 1) forms))
          (regions (fold-byte-regions body cursor)))
@@ -36,7 +36,7 @@
                  (foldr append '() (map car (vector-ref regions 0)))
                  (vector-ref regions 1)))))
 
-(def (fold-zero-state-plan forms (complete-zero? #f) (guarded-cells #f) (consumer-local? #f))
+(def (fold-zero-state-plan (forms : :list) (complete-zero? #f) (guarded-cells #f) (consumer-local? #f))
   (let ((seen (make-hash-table-eq)) (names '()))
     (def (collect value)
       (when (pair? value)
@@ -59,8 +59,9 @@
     ;; append, query-cache update or possible range error is observable, but
     ;; is not an arbitrary slot write. Keep its execution/order while dropping
     ;; facts only for declared writes or unknown/helper/frame barriers.
-    (def (barrier? effects) (any (cut memq <> '(opaque helper bounds)) effects))
-    (def (constant predicate facts)
+    (def (barrier? effects) => :boolean
+      (if (any (cut memq <> '(opaque helper bounds)) effects) #t #f))
+    (def (constant predicate (facts : :list))
       (cond
        ((and (pair? predicate) (eq? (car predicate) 'uint-positive?)
              (pair? (cadr predicate)) (eq? (caadr predicate) 'state)
@@ -98,8 +99,8 @@
                       (else (loop (cdr rest) (cons value kept)
                               (if (barrier? (vector-ref (fold-expression-analysis value) 2)) '() facts)))))))))
        (else predicate)))
-    (def (intersection left right) (filter (cut memq <> right) left))
-    (def (selector-facts predicate truth facts)
+    (def (intersection (left : :list) (right : :list)) (filter (cut memq <> right) left))
+    (def (selector-facts (predicate : :pair) (truth : :boolean) (facts : :list))
       ;; Unknown predicate effects discard knowledge before any deduction.
       ;; Only admitted unsigned cells justify not-positive => exactly zero.
       (if (or (not consumer-local?)
@@ -119,7 +120,7 @@
              (let (name (cadadr predicate)) (if (memq name facts) facts (cons name facts)))
              facts))
           (else facts))))
-    (def (walk body facts)
+    (def (walk (body : :list) (facts : :list))
       (let loop ((rest body) (facts facts) (out '()))
         (if (null? rest) (vector (reverse out) facts)
           (let (form (car rest))

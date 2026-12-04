@@ -28,14 +28,14 @@
 
 ;; Report completed compiler work only. The existing LR trace switch owns
 ;; observability; there is no timer/heartbeat or changed qualification deadline.
-(def (trace-follow-work phase count (total #f))
+(def (trace-follow-work (phase : :symbol) (count : :fixnum) (total #f))
   (when (equal? (getenv "GERBIL_PARSER_LR_TRACE" #f) "1")
     (displayln "[gerbil-parser-follow] phase=" phase " count=" count
                (if total (string-append " total=" (number->string total)) ""))
     (force-output)))
 
-(def (make-follow-core-metadata productions table first nullable
-                                layout core-symbols terminal-index)
+(def (make-follow-core-metadata (productions : :list) (table : :vector) (first : :table) (nullable : :table)
+                                layout (core-symbols : :vector) (terminal-index : :table))
   (let ((result (make-vector (vector-length core-symbols) #f))
         (by-lhs (production-index-by-lhs productions)))
     (let-values (((suffix-first nullable-suffixes)
@@ -64,7 +64,7 @@
 
 ;; Each block is (core . follow-mask). The index maps one (core, follow)
 ;; vertex to its current block; no canonical LR(1) DFA state is constructed.
-(def (index-follow-blocks partitions terminal-count)
+(def (index-follow-blocks (partitions : :vector) (terminal-count : :fixnum))
   (let ((blocks (list->ExtensibleVector '()))
         (index (make-vector (vector-length partitions) #f)))
     (let core-loop ((core 0))
@@ -85,7 +85,7 @@
         (core-loop (+ core 1))))
     (values (ExtensibleVector->vector blocks) index)))
 
-(def (follow-block-ref index core lookahead)
+(def (follow-block-ref (index : :vector) (core : :fixnum) (lookahead : :fixnum))
   (let ((row (vector-ref index core)))
     (unless row
       (error "missing dotted core in follow partition" core))
@@ -98,7 +98,8 @@
 ;; FIRST(tail follow) distributes into fixed FIRST(tail) plus the follow bit
 ;; when nullable. Translate the fixed targets once per core in this round's
 ;; index; a split changes IDs, so the cache must never survive the round.
-(def (follow-successors core lookahead metadata index fixed-epsilons)
+(def (follow-successors (core : :fixnum) (lookahead : :fixnum) (metadata : :vector)
+                        (index : :vector) (fixed-epsilons : :vector))
   (let* ((item (vector-ref metadata core))
          (symbol (vector-ref item 0))
          (shift (and symbol (follow-block-ref index (+ core 1) lookahead)))
@@ -131,7 +132,7 @@
 ;; Backward refinement: vertices in a block must agree on which target blocks
 ;; they can reach by a shift or epsilon edge. Splitting is monotone and stops
 ;; because there are finitely many reachable (core, follow) pairs.
-(def (refine-follow-blocks partitions metadata terminal-count)
+(def (refine-follow-blocks (partitions : :vector) (metadata : :vector) (terminal-count : :fixnum))
   ;; A split can affect only cores whose shift or closure points to it. Keep
   ;; that reverse dependency graph at dotted-core granularity: the follow
   ;; block IDs are rebuilt each round, but unrelated cores need no new
@@ -239,7 +240,8 @@
 ;; The backward blocks are the atomic vertices for the forward pass. Begin
 ;; with one group per dotted core (and a singleton start), then split by the
 ;; predecessor groups that can reach each vertex on each edge label.
-(def (forward-refine-blocks blocks shifts epsilons start core-symbols)
+(def (forward-refine-blocks (blocks : :vector) (shifts : :vector) (epsilons : :vector)
+                            (start : :fixnum) (core-symbols : :vector))
   (let* ((count (vector-length blocks))
          (predecessors (make-vector count '())))
     (let ((label-index (make-table test: equal?))
@@ -267,7 +269,7 @@
                 (cons (cons 0 source)
                       (vector-ref predecessors target)))))
             (source-loop (+ source 1))))))
-      (def (group-ids key-procedure)
+      (def (group-ids (key-procedure : :procedure))
         (let ((ids (make-vector count 0))
               (keys (make-table test: equal?))
               (group-count 0))
@@ -282,7 +284,7 @@
                 (vector-set! ids block found))
               (block-loop (+ block 1))))
           (values ids group-count)))
-      (def (predecessor-signature block ids)
+      (def (predecessor-signature (block : :fixnum) (ids : :vector))
         (let ((sources (make-table test: eq?))
               (labels '()))
           (for-each
@@ -348,8 +350,9 @@
             (values merged merged-shifts merged-epsilons
                     (vector-ref next start)))))))
 
-(def (determinize-follow-blocks blocks index shift-edges epsilon-edges
-                                terminal-values layout core-symbols)
+(def (determinize-follow-blocks (blocks : :vector) (index : :vector)
+                                (shift-edges : :vector) (epsilon-edges : :vector)
+                                (terminal-values : :vector) layout (core-symbols : :vector))
   (let* ((block-count (vector-length blocks))
          (start #f))
     (let ((terminal-index (make-table test: equal?)))
@@ -399,7 +402,7 @@
             ;; number of keys, mapped to canonical IDs already owned by states.
             (subset-index (and (>= block-count 3500) (make-table test: equal?)))
             (subset-count 0) (subset-hits 0))
-        (def (intern! closure)
+        (def (intern! (closure : :integer))
           (let (existing (table-ref state-index closure #f))
             (if existing
               existing
@@ -513,96 +516,99 @@
                     terminal-values layout core-symbols
                     block-count item-count)))))))
 
-(def (canonical-at-conflict-lower-bound? trial)
-  (let* ((states (list-ref trial 0))
-         (count (list-ref trial 1))
-         (lookaheads (list-ref trial 2))
-         (offsets (list-ref trial 3))
-         (terminal-values (list-ref trial 5))
-         (layout (list-ref trial 6))
-         (core-symbols (list-ref trial 7))
-         (groups (make-table test: equal?))
-         (group-cores (list->ExtensibleVector '()))
-         (group-masks (list->ExtensibleVector '())))
-    (let state-loop ((state 0))
-      (when (< state count)
-        (let* ((cores (vector-ref states state))
-               (known (table-ref groups cores #f))
-               (group
-                (if known known
-                    (let (id (ExtensibleVector-push! group-cores cores))
-                      (ExtensibleVector-push!
-                       group-masks (make-vector (length cores) 0))
-                      (table-set! groups cores id)
-                      id)))
-               (row (ExtensibleVector-ref group-masks group)))
-          (let item-loop ((index 0) (node (vector-ref offsets state))
-                          (remaining cores))
-            (unless (null? remaining)
-              (vector-set!
-               row index
-               (compiler-index-set-union
-                (vector-ref row index) (vector-ref lookaheads node)))
-              (item-loop (+ index 1) (+ node 1) (cdr remaining)))))
-        (state-loop (+ state 1))))
-    (let* ((group-count (ExtensibleVector-fill-pointer group-cores))
-           (merged-states (ExtensibleVector->vector group-cores))
-           (merged-offsets (make-vector (+ group-count 1) 0))
-           (item-count 0))
-      (let group-loop ((group 0))
-        (when (< group group-count)
-          (vector-set! merged-offsets group item-count)
-          (set! item-count
-                (+ item-count
-                   (vector-length (ExtensibleVector-ref group-masks group))))
-          (group-loop (+ group 1))))
-      (vector-set! merged-offsets group-count item-count)
-      (let ((merged-lookaheads (make-vector item-count 0))
-            (node 0))
-        (let group-loop ((group 0))
-          (when (< group group-count)
-            (let (row (ExtensibleVector-ref group-masks group))
-              (let item-loop ((index 0))
-                (when (< index (vector-length row))
-                  (vector-set! merged-lookaheads node
-                               (vector-ref row index))
-                  (set! node (+ node 1))
-                  (item-loop (+ index 1)))))
-            (group-loop (+ group 1))))
-        (let (candidates
-              (raw-conflict-cells
-               merged-states group-count merged-lookaheads merged-offsets
-               terminal-values layout core-symbols))
-          (= count
-             (+ group-count
-                (let loop ((group 0) (total 0))
-                  (if (= group group-count)
-                    total
-                    (loop (+ group 1)
-                          (if (zero? (vector-ref candidates group))
-                            total (+ total 1))))))))))))
+(def (canonical-at-conflict-lower-bound? trial) => :boolean
+  (if (let* ((states (list-ref trial 0))
+             (count (list-ref trial 1))
+             (lookaheads (list-ref trial 2))
+             (offsets (list-ref trial 3))
+             (terminal-values (list-ref trial 5))
+             (layout (list-ref trial 6))
+             (core-symbols (list-ref trial 7))
+             (groups (make-table test: equal?))
+             (group-cores (list->ExtensibleVector '()))
+             (group-masks (list->ExtensibleVector '())))
+        (let state-loop ((state 0))
+          (when (< state count)
+            (let* ((cores (vector-ref states state))
+                   (known (table-ref groups cores #f))
+                   (group
+                    (if known known
+                        (let (id (ExtensibleVector-push! group-cores cores))
+                          (ExtensibleVector-push!
+                           group-masks (make-vector (length cores) 0))
+                          (table-set! groups cores id)
+                          id)))
+                   (row (ExtensibleVector-ref group-masks group)))
+              (let item-loop ((index 0) (node (vector-ref offsets state))
+                              (remaining cores))
+                (unless (null? remaining)
+                  (vector-set!
+                   row index
+                   (compiler-index-set-union
+                    (vector-ref row index) (vector-ref lookaheads node)))
+                  (item-loop (+ index 1) (+ node 1) (cdr remaining)))))
+            (state-loop (+ state 1))))
+        (let* ((group-count (ExtensibleVector-fill-pointer group-cores))
+               (merged-states (ExtensibleVector->vector group-cores))
+               (merged-offsets (make-vector (+ group-count 1) 0))
+               (item-count 0))
+          (let group-loop ((group 0))
+            (when (< group group-count)
+              (vector-set! merged-offsets group item-count)
+              (set! item-count
+                    (+ item-count
+                       (vector-length (ExtensibleVector-ref group-masks group))))
+              (group-loop (+ group 1))))
+          (vector-set! merged-offsets group-count item-count)
+          (let ((merged-lookaheads (make-vector item-count 0))
+                (node 0))
+            (let group-loop ((group 0))
+              (when (< group group-count)
+                (let (row (ExtensibleVector-ref group-masks group))
+                  (let item-loop ((index 0))
+                    (when (< index (vector-length row))
+                      (vector-set! merged-lookaheads node
+                                   (vector-ref row index))
+                      (set! node (+ node 1))
+                      (item-loop (+ index 1)))))
+                (group-loop (+ group 1))))
+            (let (candidates
+                  (raw-conflict-cells
+                   merged-states group-count merged-lookaheads merged-offsets
+                   terminal-values layout core-symbols))
+              (= count
+                 (+ group-count
+                    (let loop ((group 0) (total 0))
+                      (if (= group group-count)
+                        total
+                        (loop (+ group 1)
+                              (if (zero? (vector-ref candidates group))
+                                total (+ total 1)))))))))))
+    #t #f))
 
 ;; A canonical lower-bound trial is most promising when no grammar
 ;; nonterminal is shared by many productions. The state lower bound below
 ;; remains the exact admission test; this only avoids costly failed trials.
-(def (low-sharing-productions? table)
-  (let ((uses (make-table test: equal?))
-        (eligible? #t))
-    (let production-loop ((id (- (vector-length table) 1)))
-      (when (and eligible? (>= id 0))
-        (for-each
-         (lambda (symbol)
-           (when (nonterminal-symbol? symbol)
-             (let* ((name (nonterminal-name symbol))
-                    (count (+ 1 (table-ref uses name 0))))
-               (table-set! uses name count)
-               (when (> count 2) (set! eligible? #f)))))
-         (production-rhs (vector-ref table id)))
-        (production-loop (- id 1))))
-    eligible?))
+(def (low-sharing-productions? table) => :boolean
+  (if (let ((uses (make-table test: equal?))
+            (eligible? #t))
+        (let production-loop ((id (- (vector-length table) 1)))
+          (when (and eligible? (>= id 0))
+            (for-each
+             (lambda (symbol)
+               (when (nonterminal-symbol? symbol)
+                 (let* ((name (nonterminal-name symbol))
+                        (count (+ 1 (table-ref uses name 0))))
+                   (table-set! uses name count)
+                   (when (> count 2) (set! eligible? #f)))))
+             (production-rhs (vector-ref table id)))
+            (production-loop (- id 1))))
+        eligible?)
+    #t #f))
 
 (def (build-states-via-follow-partition-lr1/from-lr0
-      productions table first nullable (canonical-trial? #t))
+      (productions : :list) (table : :vector) (first : :table) (nullable : :table)
+      (canonical-trial? #t))
   (let-values (((states count lookaheads offsets transitions
                         terminal-values layout core-symbols
                         state-visits item-visits)
@@ -671,56 +677,59 @@
 ;; Repeating one nonterminal within a reachable production is evidence
 ;; that canonical LR(1) may duplicate contexts which follow partitioning can
 ;; share. An unreachable rule must not force the expensive direct route.
-(def (repeated-nonterminal-rhs? rhs)
-  (let symbol-loop ((remaining rhs) (first #f) (others '()))
-    (and (pair? remaining)
-         (let (symbol (car remaining))
-           (if (nonterminal-symbol? symbol)
-             (let (name (nonterminal-name symbol))
-               (cond
-                ((or (eq? name first) (memq name others)) #t)
-                (first (symbol-loop (cdr remaining) first
-                                    (cons name others)))
-                (else (symbol-loop (cdr remaining) name others))))
-             (symbol-loop (cdr remaining) first others))))))
+(def (repeated-nonterminal-rhs? rhs) => :boolean
+  (if (let symbol-loop ((remaining rhs) (first #f) (others '()))
+        (and (pair? remaining)
+             (let (symbol (car remaining))
+               (if (nonterminal-symbol? symbol)
+                 (let (name (nonterminal-name symbol))
+                   (cond
+                    ((or (eq? name first) (memq name others)) #t)
+                    (first (symbol-loop (cdr remaining) first
+                                        (cons name others)))
+                    (else (symbol-loop (cdr remaining) name others))))
+                 (symbol-loop (cdr remaining) first others)))))
+    #t #f))
 
-(def (reachable-repeated-nonterminal? productions table)
-  (let ((candidates (make-vector (vector-length table) #f))
-        (candidate? #f))
-    (let production-loop ((id (- (vector-length table) 1)))
-      (when (>= id 0)
-        (when (repeated-nonterminal-rhs?
-               (production-rhs (vector-ref table id)))
-          (vector-set! candidates id #t)
-          (set! candidate? #t))
-        (production-loop (- id 1))))
-    (and candidate?
-         (let ((by-lhs (production-index-by-lhs productions))
-               (seen (make-vector (vector-length table) #f))
-               (pending (stdq-make-Queue)))
-           (vector-set! seen 0 #t)
-           (stdq-enqueue! pending 0)
-           (let search ()
-             (and (not (stdq-queue-empty? pending))
-                  (let (id (stdq-dequeue! pending))
-                    (or (vector-ref candidates id)
-                        (begin
-                          (for-each
-                           (lambda (entry)
-                             (let (symbol (base-symbol entry))
-                              (when (nonterminal-symbol? symbol)
-                               (for-each
-                                (lambda (child)
-                                  (let (next (production-id child))
-                                    (unless (vector-ref seen next)
-                                      (vector-set! seen next #t)
-                                      (stdq-enqueue! pending next))))
-                                (table-ref by-lhs
-                                           (nonterminal-name symbol) '())))))
-                           (production-rhs (vector-ref table id)))
-                          (search))))))))))
+(def (reachable-repeated-nonterminal? (productions : :list) (table : :vector)) => :boolean
+  (if (let ((candidates (make-vector (vector-length table) #f))
+            (candidate? #f))
+        (let production-loop ((id (- (vector-length table) 1)))
+          (when (>= id 0)
+            (when (repeated-nonterminal-rhs?
+                   (production-rhs (vector-ref table id)))
+              (vector-set! candidates id #t)
+              (set! candidate? #t))
+            (production-loop (- id 1))))
+        (and candidate?
+             (let ((by-lhs (production-index-by-lhs productions))
+                   (seen (make-vector (vector-length table) #f))
+                   (pending (stdq-make-Queue)))
+               (vector-set! seen 0 #t)
+               (stdq-enqueue! pending 0)
+               (let search ()
+                 (and (not (stdq-queue-empty? pending))
+                      (let (id (stdq-dequeue! pending))
+                        (or (vector-ref candidates id)
+                            (begin
+                              (for-each
+                               (lambda (entry)
+                                 (let (symbol (base-symbol entry))
+                                  (when (nonterminal-symbol? symbol)
+                                   (for-each
+                                    (lambda (child)
+                                      (let (next (production-id child))
+                                        (unless (vector-ref seen next)
+                                          (vector-set! seen next #t)
+                                          (stdq-enqueue! pending next))))
+                                    (table-ref by-lhs
+                                               (nonterminal-name symbol) '())))))
+                               (production-rhs (vector-ref table id)))
+                              (search)))))))))
+    #t #f))
 
-(def (build-states-via-follow-partition-lr1 productions table first nullable)
+(def (build-states-via-follow-partition-lr1 (productions : :list) (table : :vector)
+                                            (first : :table) (nullable : :table))
   ;; A reachable repeated nonterminal is a cheap signal that canonical LR(1)
   ;; can duplicate contexts. Build the follow partition directly in that case.
   (if (>= (vector-length table) 256)

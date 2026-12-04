@@ -207,13 +207,13 @@
 (defstruct lr-recognition-fragment
   (context children-cache lookahead-cache value start end token-count offset yield-cache)
   transparent: #t final: #t)
-(definline (lr-recognition-fragment-lookahead (piece : lr-recognition-fragment)) => :t
+(definline (lr-recognition-fragment-lookahead (piece :- lr-recognition-fragment)) => :t
   (let (stored piece.lookahead-cache)
     (if (or (not stored) (pair? stored)) stored
       (let (signature (cons (lr-capture-context-lookahead-kind piece.context) stored))
         (lr-recognition-fragment-lookahead-cache-set! piece signature)
         signature))))
-(definline (lr-recognition-fragment-children (piece : lr-recognition-fragment)) => :t
+(definline (lr-recognition-fragment-children (piece :- lr-recognition-fragment)) => :t
   (let (stored piece.children-cache)
     (if (or (pair? stored) (null? stored)) stored
       (let (children
@@ -223,15 +223,15 @@
                 (list stored)))
         (lr-recognition-fragment-children-cache-set! piece children)
         children))))
-(definline (lr-recognition-fragment-runtime (piece : lr-recognition-fragment)) => :t
+(definline (lr-recognition-fragment-runtime (piece :- lr-recognition-fragment)) => :t
   (lr-capture-context-runtime piece.context))
-(definline (lr-recognition-fragment-executor (piece : lr-recognition-fragment)) => :t
+(definline (lr-recognition-fragment-executor (piece :- lr-recognition-fragment)) => :t
   (lr-capture-context-executor piece.context))
-(definline (lr-recognition-fragment-production-id (piece : lr-recognition-fragment)) => :t
+(definline (lr-recognition-fragment-production-id (piece :- lr-recognition-fragment)) => :t
   (lr-capture-context-production-id piece.context))
-(definline (lr-recognition-fragment-entry-state (piece : lr-recognition-fragment)) => :t
+(definline (lr-recognition-fragment-entry-state (piece :- lr-recognition-fragment)) => :t
   (lr-capture-context-entry-state piece.context))
-(definline (lr-recognition-fragment-exit-state (piece : lr-recognition-fragment)) => :t
+(definline (lr-recognition-fragment-exit-state (piece :- lr-recognition-fragment)) => :t
   (lr-capture-context-exit-state piece.context))
 
 (defstruct lr-recognition-view (base delta) transparent: #t final: #t)

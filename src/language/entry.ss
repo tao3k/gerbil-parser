@@ -22,7 +22,7 @@
                  source-language-version source-language-digest source-language-scanner-factory))
 (export parse-language-source call-with-language-parser-policy)
 
-(def (call-with-language-parser-policy descriptor source recognize)
+(def (call-with-language-parser-policy (descriptor :~ language-grammar?) (source : :string) (recognize : :procedure))
   (let (policy (language-grammar-parser-policy descriptor))
     (if (not policy) (recognize)
       (parameterize ((current-lr-branch-budget (language-parser-policy-branch-budget policy)))
@@ -45,7 +45,7 @@
                 (error "language parser policy returned an invalid diagnostic" diagnostic))
               rejected)))))))
 
-(def (parse-language-source descriptor source)
+(def (parse-language-source descriptor (source : :string))
   (cond
    ((source-language? descriptor) (parse-source-language descriptor source))
    ((language-grammar? descriptor)

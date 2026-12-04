@@ -3,7 +3,9 @@
         (only-in ./event-fold-scheme-expressions fold-scheme-condition))
 (export fold-scheme-run-loop)
 
-(def (fold-scheme-run-loop form plan from until cursor limit byte bindings indices lower-body)
+(def (fold-scheme-run-loop (form : :pair) (plan : :vector) from until
+                           (cursor : :symbol) (limit : :symbol) (byte : :symbol)
+                           (bindings : :list) (indices : :list) (lower-body : :procedure))
   (let ((members (make-u8vector 256 0))
         (next (fold-scheme-fresh-name 'run-next))
         (last-byte (fold-scheme-fresh-name 'run-last))
@@ -16,9 +18,9 @@
              (let (table (make-u8vector 256 0))
                (for-each (lambda (b) (u8vector-set! table b 1)) (cdr summary))
                table)) summaries))
-    (def (advance summary table value input)
+    (def (advance summary (table : :u8vector) value input)
       `(if (fx= 1 (u8vector-ref ',table ,input)) (+ ,value 1) 0))
-    (def (publish summary value)
+    (def (publish (summary : :pair) value)
       (let (target (cdr (assq (car summary) bindings)))
         (if (symbol? target) `(set! ,target ,value)
           `(vector-set! slots ,(caddr target) ,value))))

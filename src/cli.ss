@@ -10,28 +10,23 @@
         gparse-check
         gparse-test)
 
-;; write-line
-;; : (-> Datum Void)
-(def (write-line value)
+(def (write-line value) => :void
   (write value)
-  (newline))
+  (newline)
+  (void))
 
-;; : (-> Fixnum)
-(def (gparse-build)
+(def (gparse-build) => :fixnum
   (write-line arithmetic-parser-ir)
   0)
 
-;; : (-> Fixnum)
-(def (gparse-inspect)
+(def (gparse-inspect) => :fixnum
   (displayln (parser-ir-canonical arithmetic-parser-ir))
   0)
 
-;; : (-> String Fixnum)
-(def (gparse-check source)
+(def (gparse-check (source : :string)) => :fixnum
   (let (artifact (parse-arithmetic source))
     (write-line artifact)
     (if (parse-artifact-success? artifact) 0 1)))
 
-;; : (-> Fixnum)
-(def (gparse-test)
+(def (gparse-test) => :fixnum
   (gparse-check "1 + 2 * value"))

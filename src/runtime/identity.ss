@@ -6,9 +6,8 @@
 
 (def +hex-digits+ "0123456789abcdef")
 
-;; : (-> U8Vector String)
 ;; Encode one canonical prefixed digest from bytes shared by artifact fields.
-(def (sha256-bytes input)
+(def (sha256-bytes (input : :u8vector))
   (let ((output (make-string 71 #\0))
         (bytes (sha256 input)))
     (let prefix ((index 0))
@@ -27,7 +26,6 @@
     output))
 
 ;; sha256-text
-;;   : (-> String String)
 ;;   | doc m%
 ;;       `sha256-text` returns the canonical prefixed digest for source identity.
 ;;
@@ -38,5 +36,5 @@
 ;;       ;; => "sha256:e3b0c442..."
 ;;       ```
 ;;     %
-(def (sha256-text text)
+(def (sha256-text (text : :string))
   (sha256-bytes (string->utf8 text)))

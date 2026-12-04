@@ -58,7 +58,7 @@
                 body) delta moved?))))) children)
     code)))
 
-(def (event-children-field name children offset (unused-fragment-constructor #f))
+(def (event-children-field (name :- :symbol) children (offset :- :fixnum) (unused-fragment-constructor #f))
   (let (code (children-code children))
     (case (event-program-sequence-arity code)
       ((0) #f)
@@ -78,7 +78,7 @@
          (event-program-fragment-value
            (event-program-sequence-start code offset)
            (event-program-sequence-end code offset) code))))))
-(def (event-children-alias kind children offset)
+(def (event-children-alias (kind :- :symbol) children (offset :- :fixnum))
   (let (code (children-code children))
     (event-program-node-value kind
       (event-program-sequence-start code offset)

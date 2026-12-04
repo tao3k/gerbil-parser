@@ -2,8 +2,8 @@
 ;;; POO contracts for bounded contextual line parsers.
 
 (import (only-in :clan/poo/object .o .ref)
-        (only-in :clan/poo/mop define-type)
-        (only-in :tao3k/yuanxu/object-types/contracts
+        (only-in :clan/poo/type define-type)
+        (only-in :tao3k/yuanxu/types/contracts
                  YuanxuContract. YuanxuObjectContract.
                  yuanxu-contract-admit
                  yuanxu-validation-evidence-accepted?
@@ -52,16 +52,17 @@
 
 (def (empty-prototype) (.o))
 
-(def (line-classify identity predicate candidate context)
+(def (line-classify (identity : :symbol) (predicate : :procedure) candidate context)
   (yuanxu-type-classify (yuanxu-predicate-contract identity predicate) candidate context))
 
-(def (ascii-text? value)
-  (and (string? value)
-       (> (string-length value) 0)
-       (let loop ((index 0))
-         (or (= index (string-length value))
-             (and (< (char->integer (string-ref value index)) 128)
-                  (loop (+ index 1)))))))
+(def (ascii-text? value) => :boolean
+  (if (and (string? value)
+           (> (string-length value) 0)
+           (let loop ((index 0))
+             (or (= index (string-length value))
+                 (and (< (char->integer (string-ref value index)) 128)
+                      (loop (+ index 1))))))
+    #t #f))
 
 (define-type (AsciiPrefix @ YuanxuContract.)
   identity: 'gerbil-parser/ascii-prefix
@@ -72,14 +73,15 @@
                                      (or (string=? value "") (ascii-text? value))))
                               candidate context)))
 
-(def (key-name? value)
-  (and (ascii-text? value)
-       (let loop ((index 0))
-         (or (= index (string-length value))
-             (let (char (string-ref value index))
-               (and (or (char-alphabetic? char) (char-numeric? char)
-                        (eq? char #\_) (eq? char #\-))
-                    (loop (+ index 1))))))))
+(def (key-name? value) => :boolean
+  (if (and (ascii-text? value)
+           (let loop ((index 0))
+             (or (= index (string-length value))
+                 (let (char (string-ref value index))
+                   (and (or (char-alphabetic? char) (char-numeric? char)
+                            (eq? char #\_) (eq? char #\-))
+                        (loop (+ index 1)))))))
+    #t #f))
 
 (define-type (KeyLineKeys @ YuanxuContract.)
   identity: 'gerbil-parser/key-line-keys
@@ -380,7 +382,7 @@
                                 (equal? value +line-structure-schema+))
                               candidate context)))
 
-(def (line-kind-contract identity expected)
+(def (line-kind-contract (identity : :symbol) expected) => :procedure
   (lambda (candidate context)
     (line-classify identity
                    (lambda (value) (eq? value expected))

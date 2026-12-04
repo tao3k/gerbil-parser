@@ -4,15 +4,14 @@
 (import (only-in ./machine parser-machine-trivia))
 (export parser-significant-tokens parser-significant-joined)
 
-;; : (-> ParserMachine (List Token) (List Token))
-(def (parser-significant-tokens machine tokens)
+(def (parser-significant-tokens machine (tokens :- :list))
   (let (trivia? (parser-machine-trivia machine))
     (filter (lambda (token) (not (trivia? token))) tokens)))
 
 ;; A fork has a reversed deterministic prefix and a fresh forward suffix.
 ;; Filter the suffix once, then prepend significant prefix tokens in order;
 ;; `rest` stays an exact tail of the combined significant stream for GLR.
-(def (parser-significant-joined machine prefix-reversed suffix)
+(def (parser-significant-joined machine (prefix-reversed :- :list) (suffix :- :list))
   (let* ((trivia? (parser-machine-trivia machine))
          (rest (filter (lambda (token) (not (trivia? token))) suffix)))
     (values

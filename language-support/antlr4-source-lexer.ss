@@ -4,7 +4,7 @@
 ;;; tail calls so they preserve exact source offsets without allocating suffix
 ;;; substrings or reparsing already admitted input.
 
-(export token-kind
+(export antlr4-token token-kind
         token-value
         scan-antlr4-tokens
         identifier-token?
@@ -16,96 +16,92 @@
 
 ;;; ANTLR4 source tokens are a named internal protocol, not anonymous pairs;
 ;;; the compatibility selectors below keep parser call sites stable.
-;; : (forall (k v) (-> k v (Antlr4Token k v)))
-(defstruct antlr4-token (kind value) transparent: #t)
+(defstruct antlr4-token ((kind :- :symbol) (value :- :string)) transparent: #t final: #t)
 
-;; : (forall (k v) (-> k v (Antlr4Token k v)))
-(def (token kind value)
+(def (token (kind : :symbol) (value : :string))
+  => antlr4-token
   (make-antlr4-token kind value))
 
-;; : (forall (k v) (-> (Antlr4Token k v) k))
-(def (token-kind value)
+(def (token-kind (value : antlr4-token))
+  => :symbol
   (antlr4-token-kind value))
 
-;; : (forall (k v) (-> (Antlr4Token k v) v))
-(def (token-value value)
+(def (token-value (value : antlr4-token))
+  => :string
   (antlr4-token-value value))
 
-;; : (-> (List Antlr4Token) (List Datum))
-(def (antlr4-tokens->datum tokens)
+(def (antlr4-tokens->datum (tokens : :list))
   (map (lambda (input-token)
          (list (token-kind input-token) (token-value input-token)))
        tokens))
 
-;; : (-> (List Datum) (List Antlr4Token))
-(def (antlr4-tokens-from-datum rows)
+(def (antlr4-tokens-from-datum (rows : :list))
   (map (lambda (row)
          (unless (and (list? row) (= (length row) 2))
            (error "invalid materialized ANTLR4 token" row))
          (token (car row) (cadr row)))
        rows))
 
-;; : (-> Char Boolean)
 (def (antlr4-space? ch)
-  (char-whitespace? ch))
+  => :boolean
+  (if (char-whitespace? ch) #t #f))
 
-;; : (-> Char Boolean)
 (def (antlr4-identifier-start? ch)
-  (or (char-alphabetic? ch) (char=? ch #\_)))
+  => :boolean
+  (if (or (char-alphabetic? ch) (char=? ch #\_)) #t #f))
 
-;; : (-> Char Boolean)
 (def (antlr4-identifier-rest? ch)
-  (or (antlr4-identifier-start? ch) (char-numeric? ch)))
+  => :boolean
+  (if (or (antlr4-identifier-start? ch) (char-numeric? ch)) #t #f))
 
-;; : (-> String Integer String Boolean)
-(def (literal-at? source offset literal)
+(def (literal-at? (source : :string) (offset : :fixnum) (literal : :string))
+  => :boolean
   (let ((source-length (string-length source))
         (literal-length (string-length literal)))
-    (and (<= (+ offset literal-length) source-length)
-         (string=? (substring source offset (+ offset literal-length))
-                   literal))))
+    (if (and (<= (+ offset literal-length) source-length)
+             (string=? (substring source offset (+ offset literal-length))
+                       literal))
+      #t #f)))
 
-;; : (-> String Integer Char Boolean)
-(def (source-character=? source offset character)
-  (char=? (string-ref source offset) character))
+(def (source-character=? (source : :string) (offset : :fixnum) (character : :char))
+  => :boolean
+  (if (char=? (string-ref source offset) character) #t #f))
 
-;; : (-> String Integer Integer Boolean)
-(def (line-end? source cursor length)
-  (or (= cursor length) (source-character=? source cursor #\newline)))
+(def (line-end? (source : :string) (cursor : :fixnum) (length : :fixnum))
+  => :boolean
+  (if (or (= cursor length) (source-character=? source cursor #\newline)) #t #f))
 
-;; : (-> String Integer Boolean)
-(def (source-space? source offset)
+(def (source-space? (source : :string) (offset : :fixnum))
+  => :boolean
   (antlr4-space? (string-ref source offset)))
 
-;; : (-> String Integer Boolean)
-(def (source-identifier-start? source offset)
+(def (source-identifier-start? (source : :string) (offset : :fixnum))
+  => :boolean
   (antlr4-identifier-start? (string-ref source offset)))
 
-;; : (-> String Integer Integer Boolean)
-(def (source-identifier-rest? source offset length)
-  (and (< offset length)
-       (antlr4-identifier-rest? (string-ref source offset))))
+(def (source-identifier-rest? (source : :string) (offset : :fixnum) (length : :fixnum))
+  => :boolean
+  (if (and (< offset length)
+           (antlr4-identifier-rest? (string-ref source offset)))
+    #t #f))
 
-;; : (-> Symbol String Integer Integer Antlr4Token)
-(def (sliced-token kind source start end)
+(def (sliced-token (kind : :symbol) (source : :string) (start : :fixnum) (end : :fixnum))
+  => antlr4-token
   (token kind (substring source start end)))
 
-;; : (-> String Integer Antlr4Token)
-(def (punctuation-token-at source offset)
+(def (punctuation-token-at (source : :string) (offset : :fixnum))
+  => antlr4-token
   (token 'punctuation (string (string-ref source offset))))
 
-;; : (-> String Integer Integer Integer)
-(def (scan-until-line-end-from source cursor length)
+(def (scan-until-line-end-from (source : :string) (cursor : :fixnum) (length : :fixnum))
   (if (line-end? source cursor length)
     cursor
     (scan-until-line-end-from source (+ cursor 1) length)))
 
-;; : (-> String Integer Integer)
-(def (scan-until-line-end source offset)
+(def (scan-until-line-end (source : :string) (offset : :fixnum))
   (scan-until-line-end-from source offset (string-length source)))
 
-;; : (-> String Integer Integer Integer)
-(def (scan-block-comment-end-from source offset cursor length)
+(def (scan-block-comment-end-from (source : :string) (offset : :fixnum) (cursor : :fixnum) (length : :fixnum))
   (cond
    ((>= cursor length)
     (error "unterminated ANTLR4 block comment" offset))
@@ -113,14 +109,13 @@
    (else
     (scan-block-comment-end-from source offset (+ cursor 1) length))))
 
-;; : (-> String Integer Integer)
-(def (scan-block-comment-end source offset)
+(def (scan-block-comment-end (source : :string) (offset : :fixnum))
   (scan-block-comment-end-from
    source offset (+ offset 2) (string-length source)))
 
-;; : (-> String Integer Integer Integer Char String Boolean Integer)
 (def (scan-delimited-end-from
-      source offset cursor length delimiter owner escaped?)
+      (source : :string) (offset : :fixnum) (cursor : :fixnum) (length : :fixnum)
+      (delimiter : :char) (owner : :symbol) (escaped? : :boolean))
   (cond
    ((>= cursor length)
     (error "unterminated ANTLR4 delimited token" owner offset))
@@ -135,19 +130,16 @@
     (scan-delimited-end-from
      source offset (+ cursor 1) length delimiter owner #f))))
 
-;; : (-> String Integer Char String Integer)
-(def (scan-delimited-end source offset delimiter owner)
+(def (scan-delimited-end (source : :string) (offset : :fixnum) (delimiter : :char) (owner : :symbol))
   (scan-delimited-end-from
    source offset (+ offset 1) (string-length source) delimiter owner #f))
 
-;; : (-> String Integer Integer Integer)
-(def (scan-identifier-end source end length)
+(def (scan-identifier-end (source : :string) (end : :fixnum) (length : :fixnum))
   (if (source-identifier-rest? source end length)
     (scan-identifier-end source (+ end 1) length)
     end))
 
-;; : (-> String Integer Integer (List Antlr4Token) (List Antlr4Token))
-(def (scan-antlr4-tokens-from source length offset tokens)
+(def (scan-antlr4-tokens-from (source : :string) (length : :fixnum) (offset : :fixnum) (tokens : :list))
   (cond
    ((= offset length) (reverse tokens))
    ((source-space? source offset)
@@ -188,7 +180,6 @@
            tokens)))))
 
 ;; scan-antlr4-tokens
-;;   : (-> String (List Antlr4Token))
 ;;   | doc m%
 ;;       Tokenizes the closed ANTLR4 grammar-source subset used by admission.
 ;;
@@ -200,25 +191,26 @@
 ;;       ```
 ;;       Result: comments and whitespace are omitted; source order is retained.
 ;;     %
-(def (scan-antlr4-tokens source)
+(def (scan-antlr4-tokens (source : :string))
   (scan-antlr4-tokens-from source (string-length source) 0 '()))
 
-;; : (-> Antlr4Token String Boolean)
-(def (identifier-token? value wanted)
-  (and (antlr4-token? value)
-       (eq? (token-kind value) 'identifier)
-       (string=? (token-value value) wanted)))
+(def (identifier-token? value (wanted : :string))
+  => :boolean
+  (if (and (antlr4-token? value)
+           (eq? (token-kind value) 'identifier)
+           (string=? (token-value value) wanted))
+    #t #f))
 
-;; : (-> Antlr4Token String Boolean)
-(def (punctuation-token? value wanted)
-  (and (antlr4-token? value)
-       (eq? (token-kind value) 'punctuation)
-       (string=? (token-value value) wanted)))
+(def (punctuation-token? value (wanted : :string))
+  => :boolean
+  (if (and (antlr4-token? value)
+           (eq? (token-kind value) 'punctuation)
+           (string=? (token-value value) wanted))
+    #t #f))
 
 ;;; Balanced traversal is parser state, not a collection transform: depth
 ;;; controls the exact suffix returned to the declaration parser.
-;; : (-> (List Antlr4Token) Integer String String (List Antlr4Token))
-(def (skip-balanced-from rest depth opening closing)
+(def (skip-balanced-from (rest : :list) (depth : :fixnum) (opening : :string) (closing : :string))
   (unless (pair? rest)
     (error "unterminated ANTLR4 balanced block" opening closing))
   (cond
@@ -232,7 +224,6 @@
     (skip-balanced-from (cdr rest) depth opening closing))))
 
 ;; skip-balanced
-;;   : (-> (List Antlr4Token) String String (List Antlr4Token))
 ;;   | doc m%
 ;;       Consumes one balanced token block and returns its exact suffix.
 ;;
@@ -245,15 +236,14 @@
 ;;       ```
 ;;       Result: malformed or unterminated nesting fails closed.
 ;;     %
-(def (skip-balanced tokens opening closing)
+(def (skip-balanced tokens (opening : :string) (closing : :string))
   (unless (and (pair? tokens) (punctuation-token? (car tokens) opening))
     (error "ANTLR4 balanced block expected" opening))
   (skip-balanced-from (cdr tokens) 1 opening closing))
 
 ;;; Rule collection is likewise stateful: semicolons terminate only at depth
 ;;; zero, while the returned suffix remains owned by the top-level parser.
-;; : (-> (List Antlr4Token) Integer (List Antlr4Token) (Values (List Antlr4Token) (List Antlr4Token)))
-(def (collect-rule-expression-from rest depth found)
+(def (collect-rule-expression-from rest (depth : :fixnum) (found : :list))
   (unless (pair? rest)
     (error "unterminated ANTLR4 rule"))
   (let (current (car rest))
@@ -276,7 +266,6 @@
       (collect-rule-expression-from (cdr rest) depth (cons current found))))))
 
 ;; collect-rule-expression
-;;   : (-> (List Antlr4Token) (Values (List Antlr4Token) (List Antlr4Token)))
 ;;   | doc m%
 ;;       Splits one rule expression at its first depth-zero semicolon.
 ;;

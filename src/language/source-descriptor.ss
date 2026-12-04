@@ -2,7 +2,7 @@
 ;;; No strategy binding, profile compilation or parser preparation occurs here.
 (import (only-in ../runtime/identity sha256-text)
         (only-in ../runtime/result-plan result-plan-catalog))
-(export +source-language-schema+ make-source-language source-language?
+(export source-language +source-language-schema+ make-source-language source-language?
         source-language-schema source-language-language source-language-version
         source-language-contract source-language-digest source-language-scanner
         source-language-parse source-language-factory source-language-receipt
@@ -16,10 +16,10 @@
   (schema language version contract digest scanner parse factory receipt results root-kind program)
   transparent: #t)
 
-(def (source-language-scanner-factory descriptor) (source-language-factory descriptor))
+(def (source-language-scanner-factory (descriptor : source-language)) (source-language-factory descriptor))
 
-(defstruct (source-syntax source-language) (recipe strategy) transparent: #t)
-(def (source-language-with-identity definition language version contract)
+(defstruct (source-syntax source-language) (recipe strategy) transparent: #t final: #t)
+(def (source-language-with-identity definition (language : :string) (version : :string) (contract : :string)) => source-language
   (unless (source-syntax? definition) (error "source identity requires unbound syntax"))
   (let ((language-value (string-copy language)) (version-value (string-copy version))
         (contract-value (string-copy contract)))
@@ -33,5 +33,5 @@
       (source-language-program definition))))
 
 
-(def (source-language-result-catalog descriptor)
+(def (source-language-result-catalog (descriptor : source-language))
   (result-plan-catalog (source-language-results descriptor)))

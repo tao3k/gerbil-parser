@@ -7,16 +7,16 @@
 (export fold-scheme-offset fold-scheme-uint fold-scheme-predicate fold-scheme-condition)
 
 ;; Bindings map admitted names to generated lvalues, not runtime name tables.
-(def (slot bindings name)
+(def (slot (bindings : :list) (name : :symbol))
   (let (entry (assq name bindings))
     (unless entry (error "unbound native fold slot" name))
     (cdr entry)))
 
-(def (fold-scheme-offset expression bindings indices)
+(def (fold-scheme-offset expression (bindings : :list) (indices : :list))
   (fold-scheme-share-expression
    (fold-scheme-offset/body expression bindings indices) bindings indices))
 
-(def (fold-scheme-offset/body expression bindings indices)
+(def (fold-scheme-offset/body expression (bindings : :list) (indices : :list))
   (def (offset value) (fold-scheme-offset value bindings indices))
   (def (uint value) (fold-scheme-uint value bindings indices))
   (cond
@@ -29,7 +29,14 @@
        `(+ start ,(uint (cons 'line-marker-level (cdr expression)))))
       ((line-index) (slot indices (cadr expression)))
       ((state-offset) (slot bindings (cadr expression)))
-      ((line-step) `(min end (+ 1 ,(offset (cadr expression)))))
+      ((line-step)
+       ;; Consecutive saturated successors have one closed form. Lower the
+       ;; underlying offset once; keep exact arithmetic and the original cap.
+       ;; No source observation, state read or error crosses this expression.
+       (let steps ((operand (cadr expression)) (distance 1))
+         (if (and (pair? operand) (eq? (car operand) 'line-step))
+           (steps (cadr operand) (+ distance 1))
+           `(min end (+ ,distance ,(offset operand))))))
       ((line-skip-horizontal line-scan-word line-scan-key
         line-scan-nonspace-until line-scan-until line-physical-end)
        (let (fact (and (equal? expression '(line-skip-horizontal start))
@@ -68,11 +75,11 @@
                 (loop (- cursor 1)) cursor)))))))
       (else (error "unadmitted native fold offset" expression))))))
 
-(def (fold-scheme-uint expression bindings indices)
+(def (fold-scheme-uint (expression : :pair) (bindings : :list) (indices : :list))
   (fold-scheme-share-expression
    (fold-scheme-uint/body expression bindings indices) bindings indices))
 
-(def (fold-scheme-uint/body expression bindings indices)
+(def (fold-scheme-uint/body (expression : :pair) (bindings : :list) (indices : :list))
   (def (uint value) (fold-scheme-uint value bindings indices))
   (case (car expression)
     ((uint) (cadr expression))
@@ -93,16 +100,16 @@
                               ,(fold-marker-byte (caddr expression))))
     (else (error "unadmitted native fold unsigned expression" expression))))
 
-(def (fold-scheme-predicate expression bindings indices)
+(def (fold-scheme-predicate (expression : :pair) (bindings : :list) (indices : :list))
   (fold-scheme-share-expression
    (fold-scheme-predicate/body expression bindings indices) bindings indices))
 
 (def current-fold-condition (make-parameter #f))
-(def (fold-scheme-condition expression bindings indices)
+(def (fold-scheme-condition (expression : :pair) (bindings : :list) (indices : :list))
   (parameterize ((current-fold-condition #t))
     (fold-scheme-predicate expression bindings indices)))
 
-(def (bounded-boolean-code operator operands bindings indices)
+(def (bounded-boolean-code (operator : :symbol) (operands : :list) (bindings : :list) (indices : :list))
   ;; Preserve left-to-right short circuiting, but do not feed a monolithic
   ;; branch chain to the native compiler. Shared groups remain ordinary
   ;; native calls over this request's explicit slots and source bounds.
@@ -120,7 +127,7 @@
             (group rest '() 0 groups))))
        (else (group (cdr rest) (cons (car rest) part) (+ count 1) groups))))))
 
-(def (fold-scheme-predicate/body expression bindings indices)
+(def (fold-scheme-predicate/body (expression : :pair) (bindings : :list) (indices : :list))
   (def (predicate value) (fold-scheme-predicate value bindings indices))
   (def (uint value) (fold-scheme-uint value bindings indices))
   (def (offset value) (fold-scheme-offset value bindings indices))

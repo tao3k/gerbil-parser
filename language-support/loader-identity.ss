@@ -1,7 +1,7 @@
 ;;; -*- Gerbil -*-
 ;;; Private common identity utilities shared by public and development entries.
 (import (only-in :clan/poo/object .o .ref .cc .slot? object?)
-        (only-in :clan/poo/mop define-type validate)
+        (only-in :clan/poo/type define-type validate)
         (only-in ../src/runtime/machine parser-machine-grammar-digest)
         (only-in ../src/language/descriptor
                  language-grammar? language-grammar-contract language-grammar-language
@@ -18,10 +18,11 @@
 
 (def +language-parser-entry-schema+ "gerbil-parser.language-entry.v2")
 
-(def (language-parser-entry-ref entry key)
+(def (language-parser-entry-ref entry (key : :symbol))
   (and (object? entry) (.slot? entry key) (.ref entry key)))
 
 (def (descriptor-capabilities descriptor)
+  => :pair
   (cond ((source-language? descriptor) '(scheme-source))
         ((language-grammar-parser-policy descriptor)
          '(grammar-ir parser-ir scheme scheme-policy))
@@ -37,7 +38,7 @@
     (error "source loader requires a source language descriptor" descriptor))
   descriptor)
 
-(def (descriptor-ref descriptor field)
+(def (descriptor-ref descriptor (field : :symbol))
   (if (source-language? descriptor)
     (case field
       ((language) (source-language-language descriptor))
@@ -53,22 +54,25 @@
     (parser-machine-grammar-digest (language-grammar-machine descriptor))))
 
 (def (descriptor-digest-kind descriptor)
+  => :symbol
   (if (source-language? descriptor) 'source-identity 'parser-ir))
 
 ;;; Metadata admits native POO objects or ordinary association-list values.
 ;;; POO inheritance remains native; value users do not construct an object.
 (def (metadata-value? value)
-  (and (list? value)
-       (let loop ((rows value) (seen '()))
-         (or (null? rows)
-             (and (pair? (car rows)) (symbol? (caar rows))
-                  (not (memq (caar rows) seen))
-                  (loop (cdr rows) (cons (caar rows) seen)))))))
+  => :boolean
+  (if (and (list? value)
+           (let loop ((rows value) (seen '()))
+             (or (null? rows)
+                 (and (pair? (car rows)) (symbol? (caar rows))
+                      (not (memq (caar rows) seen))
+                      (loop (cdr rows) (cons (caar rows) seen))))))
+    #t #f))
 (def (require-metadata value)
   (unless (or (object? value) (metadata-value? value))
     (error "metadata requires a POO object or distinct symbol-keyed association list" value))
   value)
-(def (language-metadata-ref value key)
+(def (language-metadata-ref value (key : :symbol))
   (require-metadata value)
   (if (object? value)
     (and (.slot? value key) (.ref value key))
@@ -103,9 +107,11 @@
                     (cons 'digest-kind digest-kind-value))
               (filter (lambda (row) (not (memq (car row) '(language version contract digest digest-kind)))) inherited)))))
 (def (loader-metadata? metadata descriptor)
-  (and (or (object? metadata) (metadata-value? metadata))
-       (andmap (lambda (key)
-                 (equal? (language-metadata-ref metadata key) (descriptor-ref descriptor key)))
-               '(language version contract))
-       (equal? (language-metadata-ref metadata 'digest) (descriptor-digest descriptor))
-       (eq? (language-metadata-ref metadata 'digest-kind) (descriptor-digest-kind descriptor))))
+  => :boolean
+  (if (and (or (object? metadata) (metadata-value? metadata))
+           (andmap (lambda (key)
+                     (equal? (language-metadata-ref metadata key) (descriptor-ref descriptor key)))
+                   '(language version contract))
+           (equal? (language-metadata-ref metadata 'digest) (descriptor-digest descriptor))
+           (eq? (language-metadata-ref metadata 'digest-kind) (descriptor-digest-kind descriptor)))
+    #t #f))

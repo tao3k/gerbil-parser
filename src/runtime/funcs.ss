@@ -10,7 +10,7 @@
                  relocate-recognition-value recognition-value-start recognition-value-end)
         (only-in :std/list/list-builder with-list-builder)
         (only-in :std/vector/vector vector-map/index))
-(export association-row-vector->index
+(export value-interner-state association-row-vector->index
         association-row-index-ref
         make-value-interner
         value-interner-intern
@@ -30,13 +30,13 @@
 ;;; Request-local hash-consing over immutable structural keys. Gerbil's
 ;;; standard equal?-table owns lookup; callers provide the canonical value
 ;;; constructor, which is invoked only on a miss.
-(defstruct value-interner-state (table counters missing) transparent: #t)
+(defstruct value-interner-state (table counters missing) transparent: #t final: #t)
 
-(def (make-value-interner)
+(def (make-value-interner) => value-interner-state
   (make-value-interner-state
    (make-table test: equal?) (vector 0 0) (cons #f #f)))
 
-(def (value-interner-intern interner key constructor)
+(def (value-interner-intern (interner :- value-interner-state) key (constructor :- :procedure))
   (let* ((table (value-interner-state-table interner))
          (missing (value-interner-state-missing interner))
          (found (table-ref table key missing))
@@ -50,10 +50,10 @@
         (vector-set! counters 1 (fx+ (vector-ref counters 1) 1))
         found))))
 
-(def (value-interner-created-count interner)
+(def (value-interner-created-count (interner :- value-interner-state))
   (vector-ref (value-interner-state-counters interner) 0))
 
-(def (value-interner-hit-count interner)
+(def (value-interner-hit-count (interner :- value-interner-state))
   (vector-ref (value-interner-state-counters interner) 1))
 
 ;;; Maps an immutable vector while hash-consing equal projected keys. This is
@@ -61,8 +61,7 @@
 ;;; modes: standard vector traversal owns iteration and the standard equal?
 ;;; table owns canonicalization. The second result is the compact canonical
 ;;; catalog in stable id order.
-;; : (-> Vector Procedure Procedure (Values Vector Vector))
-(def (vector-intern-map source key-of constructor)
+(def (vector-intern-map (source :- :vector) (key-of :- :procedure) (constructor :- :procedure))
   (let* ((interner (make-value-interner))
          (canonical-reversed '())
          (mapped
@@ -86,8 +85,7 @@
 ;;; linear scan is cheaper than allocating a hash table, which matters for
 ;;; small grammars prepared on demand. Values retain the complete source entry
 ;;; so callers can use both its key and payload without allocating a new pair.
-;; : (-> (Vector (List Pair)) (Vector (Or (List Pair) HashTable)))
-(def (association-row-vector->index rows)
+(def (association-row-vector->index (rows :- :vector))
   (if (not (vector-any (lambda (row) (> (length row) 8)) rows))
     rows
     (vector-map/index
@@ -104,8 +102,7 @@
            table)))
      rows)))
 
-;; : (-> (Vector (Or (List Pair) HashTable)) Fixnum Value (OrFalse Pair))
-(def (association-row-index-ref indexes state key)
+(def (association-row-index-ref (indexes :- :vector) (state :- :fixnum) key)
   (let (index (vector-ref indexes state))
     ;; Preparation admits only proper lists or tables. Inspect the outer
     ;; representation rather than traversing a whole list before assoc.
@@ -121,7 +118,7 @@
 (defstruct recognition-sequence-branch (left right) transparent: #t final: #t)
 
 (defstruct recognition-sequence-position-view (value delta) transparent: #t final: #t)
-(def (recognition-sequence-relocate value delta)
+(def (recognition-sequence-relocate value (delta :- :fixnum))
   (cond
    ((event-program-sequence? value) (event-program-relocate value delta))
    ((null? value) '())
@@ -131,7 +128,6 @@
      (+ delta (recognition-sequence-position-view-delta value))))
    (else (make-recognition-sequence-position-view value delta))))
 
-;; : (-> RecognitionSequence RecognitionSequence RecognitionSequence)
 (def (recognition-sequence-append left right)
   (cond
    ((null? left) right)
@@ -143,8 +139,7 @@
     (cons (car left) right))
    (else (make-recognition-sequence-branch left right))))
 
-;; : (-> (List RecognitionSequence) RecognitionSequence)
-(def (recognition-sequence-concatenate sequences)
+(def (recognition-sequence-concatenate (sequences :- :list))
   (foldl (lambda (sequence combined)
            (recognition-sequence-append combined sequence))
          '()
@@ -162,7 +157,7 @@
    ((and (not (pair? sequence)) (event-program-sequence? sequence))
     (event-program-sequence-arity sequence))
    ((null? sequence) 0) ((null? (cdr sequence)) 1) (else 2)))
-(def (recognition-sequence-bound sequence default-offset end?)
+(def (recognition-sequence-bound sequence default-offset (end? :- :boolean))
   (let loop ((current sequence) (delta 0))
     (cond
      ((and (not (pair? current)) (event-program-sequence? current))
@@ -183,7 +178,7 @@
 
 ;;; Consume original child order and accumulated position views without
 ;;; building a translated child list. The visitor owns publication/materialization.
-(def (recognition-sequence-for-each visit sequence)
+(def (recognition-sequence-for-each (visit :- :procedure) sequence)
   ;; Engine sequences admit proper-list leaves and private record variants.
   ;; Classify the outer representation; list? would rescan every leaf.
   (if (or (pair? sequence) (null? sequence))

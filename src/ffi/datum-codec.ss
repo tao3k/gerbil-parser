@@ -4,7 +4,7 @@
 (def (abi-datum-write value)
   (call-with-output-string
    (lambda (port)
-     (def (emit value depth)
+     (def (emit value (depth : :fixnum))
        (when (> depth 64) (error "ABI datum depth bound"))
        (cond
         ((hash-table? value)

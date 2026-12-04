@@ -1,9 +1,9 @@
 ;;; Immutable source preparation for closed lexical capture opcodes.
 (import (only-in ./module-source prepare-module-source scan-prepared-module-source))
 (export scan-module-text prepare-lexical-source-plan call-with-lexical-source scan-header-delimiter scan-header-data)
-(defstruct lexical-source-context (owner source headers))
+(defstruct lexical-source-context (owner source headers) final: #t)
 (def current-lexical-source-context (make-parameter #f))
-(def (prepare-lexical-source-plan rules)
+(def (prepare-lexical-source-plan (rules :- :list))
  (let visit ((expressions (map cadr rules)) (headers '()))
   (if (null? expressions) (reverse headers)
    (let (expression (car expressions))
@@ -17,7 +17,7 @@
      ((choice) (visit (append (cdr expression) (cdr expressions)) headers))
      ((precedence) (visit (cons (caddr expression) (cdr expressions)) headers))
      (else (visit (cdr expressions) headers)))))))
-(def (call-with-lexical-source plan source thunk)
+(def (call-with-lexical-source (plan :- :list) source (thunk :- :procedure))
  (if (null? plan) (thunk)
   (let (current (current-lexical-source-context))
    (if (and current (eq? plan (lexical-source-context-owner current))
@@ -28,7 +28,7 @@
               (cons capture (if (eq? (car capture) 'module-text) (prepare-module-source source capture)
                              (validate-header-base source (car capture) (cadr capture))))) plan)))
      (parameterize ((current-lexical-source-context prepared)) (thunk)))))))
-(def (header-delimiter-base source prefix count)
+(def (header-delimiter-base (source :- :string) (prefix :- :string) (count :- :fixnum))
  (let (context (current-lexical-source-context))
   (if (and context (eq? source (lexical-source-context-source context)))
    (let loop ((rows (lexical-source-context-headers context)))
@@ -41,7 +41,7 @@
 ;;; Header-derived delimiter rules are closed data, independent of language.
 ;;; Compare directly in the source: no delimiter list, substring or hash table.
 ;;; A bounded header contains distinct non-alphabetic, non-numeric characters.
-(def (validate-header-base source prefix count)
+(def (validate-header-base (source :- :string) (prefix :- :string) (count :- :fixnum))
   (let (base (string-length prefix))
     (and (<= (+ base count) (string-length source)) (string-prefix? prefix source)
          (let loop ((index 0))
@@ -53,12 +53,12 @@
                           (and (not (char=? character (string-ref source (+ base previous))))
                                (unique (+ previous 1)))))
                     (loop (+ index 1)))))))))
-(def (scan-header-delimiter source start prefix count index)
+(def (scan-header-delimiter (source :- :string) start (prefix :- :string) (count :- :fixnum) (index :- :fixnum))
   (and (exact-integer? start) (<= 0 start) (< start (string-length source))
        (let (base (header-delimiter-base source prefix count))
          (and base (char=? (string-ref source start) (string-ref source (+ base index)))
               (+ start 1)))))
-(def (scan-header-data source start prefix count stops)
+(def (scan-header-data (source :- :string) start (prefix :- :string) (count :- :fixnum) (stops :- :string))
   (and (exact-integer? start) (<= 0 start) (< start (string-length source))
        (let (base (header-delimiter-base source prefix count))
          (and base
@@ -75,7 +75,7 @@
                                            (delimiter (+ index 1))))))))
                   (loop (+ end 1)) (and (> end start) end)))))))
 
-(def (scan-module-text source start expression)
+(def (scan-module-text (source :- :string) start (expression :- :pair))
  (let* ((context (current-lexical-source-context))
         (row (and context (eq? source (lexical-source-context-source context))
                   (assoc expression (lexical-source-context-headers context)))))

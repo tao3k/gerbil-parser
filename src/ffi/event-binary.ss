@@ -4,7 +4,8 @@
         (only-in :std/vector/u8vector little u8vector-u32-set!)
         (only-in :std/encoding/hex hex-decode)
         (only-in ../runtime/token token-kind token-start token-end)
-        (only-in ./language-abi-context language-abi-context-syntax-kind-index
+        (only-in ./language-abi-context language-abi-context
+                 language-abi-context-syntax-kind-index
                  language-abi-context-terminal-index language-abi-context-field-index language-abi-context-event-row-writer))
 (export +binary-header-size+ +binary-event-size+ copy-digest! write-event! abi-event-payload)
 
@@ -18,17 +19,17 @@
         (finish-field 4)
         (token 5)))
 
-(def (required-index table symbol domain)
+(def (required-index (table :~ hash-table?) (symbol : :symbol) (domain : :symbol))
   (or (hash-get table symbol)
       (error "ParseArtifact ABI symbol is outside descriptor" domain symbol)))
 
-(def (copy-digest! payload offset digest)
+(def (copy-digest! (payload : :u8vector) (offset : :fixnum) (digest : :string))
   (let (bytes (hex-decode digest 7))
     (unless (= (u8vector-length bytes) 32)
       (error "invalid ParseArtifact digest" digest))
     (subu8vector-move! bytes 0 32 payload offset)))
 
-(def (write-event! language payload row event)
+(def (write-event! (language : language-abi-context) (payload : :u8vector) (row : :fixnum) (event : :vector))
   (let* ((offset (+ +binary-header-size+ (* row +binary-event-size+)))
          (tag (vector-ref event 0))
          (number (required-index +event-tags+ tag 'event-tag))
@@ -58,7 +59,7 @@
 ;;; Validate/count without event objects, then publish one exact-sized buffer.
 ;;; Both passes consume the same immutable recognition/program representation.
 ;;; The thunk keeps binary allocation/catalog failures outside the parse catch.
-(def (abi-event-payload language grammar-digest source-digest walk)
+(def (abi-event-payload (language : language-abi-context) (grammar-digest : :string) (source-digest : :u8vector) (walk : :procedure)) => :procedure
   (let (count 0)
     (def (count-node _tag _id _kind _position) (set! count (+ count 1)))
     (def (count-field _tag _field _position) (set! count (+ count 1)))

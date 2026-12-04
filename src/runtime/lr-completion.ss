@@ -1,7 +1,7 @@
 ;;; -*- Gerbil -*-
 ;;; Private completion values and pure selective-GLR ranking policy.
 
-(export make-candidate candidate-root candidate-rest candidate-score
+(export lr-completion make-candidate candidate-root candidate-rest candidate-score
         candidate-ambiguities candidate-winner-reason candidate-completion-count
         select-candidate)
 
@@ -11,8 +11,9 @@
   (root rest score ambiguities winner-reason completion-count remaining-count)
   final: #t)
 
-(def (make-candidate root rest score (ambiguities 0)
+(def (make-candidate root (rest :- :list) (score :- :fixnum) (ambiguities 0)
                      (winner-reason 'unique-completion) (completion-count 1))
+  => lr-completion
   (make-lr-completion root rest score ambiguities winner-reason completion-count
                       (length rest)))
 
@@ -23,18 +24,18 @@
 (def candidate-winner-reason lr-completion-winner-reason)
 (def candidate-completion-count lr-completion-completion-count)
 
-(def (ranked-candidate winner reason count)
-  (using (winner : lr-completion)
+(def (ranked-candidate (winner :- lr-completion) (reason :- :symbol) (count :- :fixnum)) => lr-completion
+  (using (winner :- lr-completion)
     (make-lr-completion winner.root winner.rest winner.score winner.ambiguities
                         reason count winner.remaining-count)))
 
 ;;; Return the chosen representative and whether equal completed products
 ;;; merged. Request-local counters belong to the executor, not this policy.
-(def (select-candidate current candidate)
+(def (select-candidate current (candidate :- lr-completion))
   (if (not current)
     (values candidate #f)
-    (using (current : lr-completion)
-      (using (candidate : lr-completion)
+    (using (current :- lr-completion)
+      (using (candidate :- lr-completion)
         (let (count (+ current.completion-count candidate.completion-count))
           (cond
            ((> candidate.score current.score)

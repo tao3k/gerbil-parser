@@ -59,10 +59,10 @@
 
 ;;; Bind grammar-static names outside the request. The canonical constructor
 ;;; body expands into the kernel, removing its extra semantic wrapper call.
-(def (make-recognition-field-kernel name)
+(def (make-recognition-field-kernel (name :- :symbol)) => :procedure
   (lambda (children offset constructor)
     (construct-recognition-field name children offset constructor recognition-sequence-for-action)))
-(def (make-recognition-alias-kernel kind)
+(def (make-recognition-alias-kernel (kind :- :symbol)) => :procedure
   (lambda (children offset _constructor)
     (construct-recognition-alias kind children offset recognition-sequence-for-action)))
 

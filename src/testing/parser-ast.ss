@@ -42,7 +42,7 @@
   ((_ (token kind lexeme start end))
    (list 'token 'kind lexeme start end)))
 
-(def (ast-children-diff actual expected path)
+(def (ast-children-diff (actual : :list) (expected : :list) (path : :list))
   (cond
    ((not (= (length actual) (length expected)))
     (list path 'child-count (length expected) (length actual)))
@@ -54,7 +54,9 @@
                 (cons index path))
                (loop (cdr actual) (cdr expected) (+ index 1))))))))
 
-(def (ast-part-diff actual expected path type predicate kind start end children)
+(def (ast-part-diff actual (expected : :list) (path : :list) (type : :symbol)
+                    (predicate : :procedure) (kind : :procedure) (start : :procedure)
+                    (end : :procedure) (children : :procedure))
   (cond
    ((not (predicate actual)) (list path 'category type actual))
    ((not (eq? (kind actual) (cadr expected)))
@@ -66,7 +68,7 @@
    (else (ast-children-diff (children actual)
                             (car (cddddr expected)) path))))
 
-(def (parser-ast-diff actual expected (path '()))
+(def (parser-ast-diff actual (expected : :pair) (path '()))
   (case (car expected)
     ((node)
      (ast-part-diff actual expected path 'node
@@ -92,7 +94,7 @@
 
 ;; One engine-owned acceptance contract. A rejected or malformed artifact
 ;; produces a typed test difference instead of throwing during CST replay.
-(def (parser-artifact-ast-diff artifact source expected)
+(def (parser-artifact-ast-diff artifact (source : :string) (expected : :pair))
   (cond
    ((not (parse-artifact-valid? artifact))
     (list '() 'invalid-artifact))

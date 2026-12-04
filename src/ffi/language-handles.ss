@@ -15,7 +15,7 @@
 (def +owner-thread+ #f)
 (def +next-handle+ 0)
 (def +languages+ (make-hash-table-eqv))
-(defstruct language-handle-entry (language history generation))
+(defstruct language-handle-entry (language history generation) final: #t)
 (def (language-handle-owner!)
   (unless +owner-thread+ (set! +owner-thread+ (current-thread)))
   (unless (eq? +owner-thread+ (current-thread))
@@ -53,7 +53,7 @@
 (def (language-handle-parse handle bytes)
   (language-handle-parse/publish handle bytes (lambda (_) #t)))
 ;;; The C owner commits history only after allocating and copying its result.
-(def (language-handle-parse/publish handle bytes publish)
+(def (language-handle-parse/publish handle bytes (publish : :procedure))
   (let (entry (admit-handle handle))
     (unless (and (u8vector? bytes)
                  (<= (u8vector-length bytes) +language-source-byte-limit+))

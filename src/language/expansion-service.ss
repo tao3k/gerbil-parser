@@ -7,14 +7,15 @@
 
 ;; Literal identifiers are operands too: moving a matcher across phases must
 ;; not compare against newly bound identifiers in the service's own context.
-(def (language-expansion-tags? actual expected)
-  (and (= (length actual) (length expected))
-       (andmap values
-         (map (lambda (actual expected)
-                (and (identifier? actual) (identifier? expected)
-                     (free-identifier=? actual expected))) actual expected))))
+(def (language-expansion-tags? (actual : :list) (expected : :list)) => :boolean
+  (if (and (= (length actual) (length expected))
+           (andmap values
+             (map (lambda (actual expected)
+                    (and (identifier? actual) (identifier? expected)
+                         (free-identifier=? actual expected))) actual expected)))
+    #t #f))
 
-(def (resolve-language-expansion module name)
+(def (resolve-language-expansion module (name : :symbol))
   (let* ((context (import-module module #f #t))
          (entry (find (lambda (entry)
                         (and (zero? (module-export-phi entry))

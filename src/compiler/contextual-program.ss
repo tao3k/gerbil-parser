@@ -6,16 +6,17 @@
         (only-in ../language/scanner-profile compile-scanner-profile)
         (only-in ../language/result-profile compile-result-profile result-plan-recipe result-plan-catalog)
         (only-in ../runtime/region-scanner region-plan-specification prepare-region-plan))
-(export compile-command-contextual-program compile-line-contextual-program
+(export contextual-program compile-command-contextual-program compile-line-contextual-program
         contextual-program? contextual-program-ir contextual-program-regions
         contextual-program-scanner contextual-program-results contextual-program-parts contextual-program-commands)
-(defstruct contextual-program (owned-ir regions owned-scanner results parts commands))
-(def (contextual-program-scanner program)
+(defstruct contextual-program (owned-ir regions owned-scanner results parts commands) final: #t)
+(def (contextual-program-scanner (program : contextual-program))
   (contextual-ir-copy (contextual-program-owned-scanner program)))
-(def (contextual-program-ir program) (contextual-ir-copy (contextual-program-owned-ir program)))
+(def (contextual-program-ir (program : contextual-program))
+  (contextual-ir-copy (contextual-program-owned-ir program)))
 (def (construction results)
   (append (result-plan-catalog results) (list (cons 'projections (caddr (result-plan-recipe results))))))
-(def (compile-command-contextual-program candidate)
+(def (compile-command-contextual-program candidate) => contextual-program
   (let* ((results (compile-result-profile (.ref candidate 'results)))
          (regions (prepare-region-plan (region-plan-specification (.ref candidate 'regions))))
          (scanner-profile (.ref candidate 'scanner))
@@ -32,7 +33,7 @@
                     (cons 'entries (list-ref command-data 4)))
               (construction results) root)))
     (make-contextual-program ir regions scanner results parts commands)))
-(def (compile-line-contextual-program candidate)
+(def (compile-line-contextual-program candidate) => contextual-program
   (let* ((results (compile-result-profile (.ref candidate 'results)))
          (root (.ref candidate 'root-kind)) (token (.ref candidate 'token-kind))
          (prefix (string-copy (.ref candidate 'required-prefix)))

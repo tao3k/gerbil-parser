@@ -31,7 +31,7 @@
 (def segment-next `(line-step ,segment-index))
 (def segment-start '(state-offset segment-start))
 
-(def (segment-events rule from until)
+(def (segment-events (rule :~ source-delimited-fragment?) from until)
   `(if (line-bytes-all-in? ,from ,until (9 32))
        ((token ,(source-delimited-fragment-trivia-token rule) ,from ,until))
        ((call-source-helper ,(source-delimited-fragment-item-helper rule)
@@ -102,14 +102,14 @@
 (def ref-start '(state-offset ref-start))
 (def ref-text-start '(state-offset ref-text-start))
 
-(def (ref-node rule token until (continue? #t))
+(def (ref-node (rule :~ source-reference-scan?) (token : :symbol) until (continue? #t))
   `((start-node ,(source-reference-scan-reference-node rule))
     (token ,token ,ref-start ,until)
     (finish-node)
     (set-uint ref-text-start (offset ,until))
     ,@(if continue? '((set-uint ref-kind (uint 0))) '())))
 
-(def (ref-begin rule kind)
+(def (ref-begin (rule :~ source-reference-scan?) (kind : :fixnum))
   `((if (offset-less? ,ref-text-start ,ref-index)
         ((token ,(source-reference-scan-text-token rule)
                 ,ref-text-start ,ref-index)) ())
@@ -117,7 +117,7 @@
     (set-uint ref-text-start (offset ,ref-index))
     (set-uint ref-kind (uint ,kind))))
 
-(def (marker-start-chain rule markers call-kind)
+(def (marker-start-chain (rule :~ source-reference-scan?) (markers : :list) (call-kind : :fixnum))
   `(if ,(source-pattern-at? ref-index (source-reference-scan-call-prefix rule))
        ,(ref-begin rule call-kind)
        ,(let loop ((rest markers) (kind 1))
@@ -127,7 +127,7 @@
                   ,(ref-begin rule kind)
                   ,(loop (cdr rest) (+ kind 1))))))))
 
-(def (marker-end-chain rule markers until (continue? #t))
+(def (marker-end-chain (rule :~ source-reference-scan?) (markers : :list) until (continue? #t))
   (let loop ((rest markers) (kind 1))
     (if (null? rest) '()
       `((if (uint-equal? (state ref-kind) (uint ,kind))

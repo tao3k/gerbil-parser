@@ -3,19 +3,20 @@
 ;;; framework capability. This is a syntax contract, not a Scheme sandbox.
 (export parser-test-form-admitted?)
 
-(def (parser-test-form-admitted? form forbidden
+(def (parser-test-form-admitted? form (forbidden : :list)
       (owned-output (if (or (equal? forbidden '(display))
                             (equal? forbidden '(display displayln)))
                       '(display write-string) '(write-string))))
-  (let loop ((pending (list (cons form '()))))
+  => :boolean
+  (if (let loop ((pending (list (cons form '()))))
     (if (null? pending) #t
       (let* ((frame (car pending)) (form (car frame))
              (owned (cdr frame)) (rest (cdr pending)))
-        (def (push forms ports tail)
+        (def (push (forms : :list) (ports : :list) (tail : :list))
           (let push-loop ((forms forms) (tail tail))
             (if (null? forms) tail
               (push-loop (cdr forms) (cons (cons (car forms) ports) tail)))))
-        (def (without names)
+        (def (without (names : :list))
           (filter (lambda (port) (not (memq port names))) owned))
         (def (formal-names names)
           (cond ((symbol? names) (list names))
@@ -126,4 +127,5 @@
             (and (memq (car form) owned-output) (list? form) (= (length form) arity)
                  (memq (last form) owned)
                  (loop (push (reverse (cdr (reverse (cdr form)))) owned rest)))))
-         (else (ordinary)))))))
+         (else (ordinary))))))
+    #t #f))

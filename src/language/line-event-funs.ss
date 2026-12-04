@@ -40,7 +40,7 @@
                            escape-byte: (escape-byte #f))
   (source-table-row-initial rule scope)
   (def (name role) (source-event-name scope role))
-  (def (byte? value) (and (integer? value) (<= 0 value 255)))
+  (def (byte? value) => :boolean (if (and (integer? value) (<= 0 value 255)) #t #f))
   (unless (and (list? rule-bytes) (andmap byte? rule-bytes)
                (or (not rule-marker) (and (byte? rule-marker) (memv rule-marker rule-bytes)))
                (or (not escape-byte) (byte? escape-byte)))

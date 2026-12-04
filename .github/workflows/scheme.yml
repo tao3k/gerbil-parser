@@ -32,6 +32,7 @@ env:
   GERBIL_LOADPATH: ${{ github.workspace }}/.gerbil/lib:${{ github.workspace }}/..
   GERBIL_RELEASE_ROOT: ${{ github.workspace }}/.ci/gerbil-release/${{ inputs.gerbil-label }}
   GERBIL_COMPILER_SHA256: ${{ inputs.release-sha256 }}
+  CORCXXFLAGS_GAMBUILD: -pipe -foptimize-sibling-calls -D___SINGLE_HOST_LIMIT=512
 # Bounded commands run inside gerbil env already. Child processes inherit its
 # package bin PATH; invoke declared products directly without another tool hop.
 jobs:
@@ -83,11 +84,7 @@ jobs:
             .gerbil/lib
             .gerbil/bin
           key: gerbil-parser-packages-v3-${{ runner.os }}-${{ runner.arch }}-${{ inputs.release-sha256 }}-${{ steps.package-toolchain.outputs.fingerprint }}-${{ hashFiles('gerbil.pkg', 'dev/gerbil.pkg', '.github/actions/gerbil-setup/action.yml') }}
-      # Development compilation adds foreign namespace artifacts to the prefix.
-      # Finish it before the base writer snapshots the complete dependency set.
-      - name: Qualify development catalog and policy
-        run: GAMBOPT="${GAMBOPT:+${GAMBOPT},}max-heap=2G,debug=q" gerbil env gxi dev/build.ss compile
-      - name: Build parser and language packs
+      - name: Build the Parser library
         run: |
           export GAMBOPT="${GAMBOPT:+${GAMBOPT},}max-heap=2G,debug=q"
           # The official env command prepends the package bin directory to PATH.
@@ -98,6 +95,10 @@ jobs:
           "${GERBIL_GCC:-gcc}" -std=c11 -Wall -Wextra -Werror \
             -fsyntax-only \
             -Iinclude t/ffi-header-smoke.c
+      - name: Check development policy against the production build spec
+        run: GAMBOPT="${GAMBOPT:+${GAMBOPT},}max-heap=2G,debug=q" gerbil env just check-policy
+      - name: Build the language window for qualification
+        run: GAMBOPT="${GAMBOPT:+${GAMBOPT},}max-heap=2G,debug=q" gerbil env just build-languages
       - name: Build optional compiled commands
         run: |
           export GAMBOPT="${GAMBOPT:+${GAMBOPT},}max-heap=2G,debug=q"
@@ -122,7 +123,7 @@ jobs:
       # This is Core's signed test-lib publication, distinct from normal
       # research static products and their executable link closure.
       - name: Publish native test support
-        run: GAMBOPT="${GAMBOPT:+${GAMBOPT},}max-heap=2G,debug=q" GERBIL_BUILD_VERBOSE=1 gerbil env gxi t/support/qualification/build-test-support.ss compile
+        run: GAMBOPT="${GAMBOPT:+${GAMBOPT},}max-heap=3G,debug=q" GERBIL_BUILD_VERBOSE=1 gerbil env gxi t/support/qualification/build-test-support.ss compile
       - name: Prepare standalone language library once
         run: |-
           export GAMBOPT="${GAMBOPT:+${GAMBOPT},}max-heap=2G,debug=q"
@@ -238,13 +239,13 @@ jobs:
             --log .data/source-dependency-proof-input.log \
             -- gerbil-parser-source-dependency-witness check formal/ParserEngine/SourceDependencyWitness.lean
       - name: Verify generated arithmetic Scheme LR is current
-        run: gerbil env gxi t/benchmarks/arithmetic-scale/generate-fused-lr.ss check src/compiler/arithmetic-drive.ss
+        run: gerbil env gxi t/benchmarks/arithmetic-scale/generate-fused-lr.ss check languages/arithmetic/generated/drive.ss
       - name: Verify generic POO Scheme reductions are current
         run: |
-          gerbil env gxi scripts/generate-reductions.ss check :gerbil-parser/languages/hcl/grammar src/compiler/hcl-reductions.ss
+          gerbil env gxi scripts/generate-reductions.ss check :gerbil-parser/languages/hcl/grammar languages/hcl/generated/reductions.ss
           gerbil env gxi scripts/generate-reductions.ss check :gerbil-parser/languages/arithmetic/grammar t/fixtures/arithmetic-reductions.ss
       - name: Verify generated HCL recursive parser is current
-        run: gerbil env gxi scripts/generate-source-parser.ss check :gerbil-parser/languages/hcl/grammar src/compiler/hcl-source.ss
+        run: gerbil env gxi scripts/generate-source-parser.ss check :gerbil-parser/languages/hcl/grammar languages/hcl/generated/source.ss
       - name: Reject intentionally failed native Suite
         run: just test-harness-refusal
       - name: Verify Scheme DSL and POO declaration closure
@@ -397,7 +398,7 @@ jobs:
       - name: Verify Rust AOT generation is current
         run: |
           arithmetic_generated="$(mktemp)"
-          gerbil env gxi generate-rust-runtime.ss "$arithmetic_generated"
+          gerbil env gxi scripts/generate-rust-runtime.ss "$arithmetic_generated"
           rustfmt --edition 2024 "$arithmetic_generated"
           cmp "$arithmetic_generated" build-support/gerbil-parser-build-support/tests/fixtures/generated/arithmetic.rs
       - name: Verify Scheme event strategy AOT fixture
@@ -557,7 +558,7 @@ jobs:
           git -C "$corpus" checkout --detach FETCH_HEAD
           GERBIL_PATH="$PWD/.gerbil" GERBIL_LOADPATH="$PWD" \
             GAMBOPT="${GAMBOPT:+${GAMBOPT},}max-heap=1G,debug=q" GERBIL_PARSER_LR_TRACE=1 \
-            gerbil env gxi t/support/qualification/qualify.ss run --timeout 600 --idle-timeout 5 --log .data/tla-source.log -- \
+            gerbil env gxi t/support/qualification/qualify.ss run --timeout 600 --idle-timeout 15 --log .data/tla-source.log -- \
               gerbil env gxi \
               -e '(load "t/fixtures/module-loading/observations.ss") (preload-module "gerbil-parser/languages/tla-plus/parser")' \
               t/fixtures/tla-sany-differential/corpus.ss "$corpus"

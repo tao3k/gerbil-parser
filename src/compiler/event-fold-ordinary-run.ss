@@ -3,13 +3,13 @@
         (only-in ./event-fold-zero-state fold-zero-state-plan fold-zero-state-support)
         (only-in ./event-fold-byte-dispatch fold-byte-regions)
         (only-in ./event-fold-analysis fold-expression-analysis fold-statement-analysis fold-eliminate-inert-branches))
-(export fold-ordinary-run-plan fold-consumer-run-plan)
+(export fold-ordinary-run-plan fold-consumer-run-plan fold-last-match-plan)
 
 ;; A reset/increment transition is summarized in the scanner, not executed
 ;; against owner slots at every byte. Only an exact current-byte class and a
 ;; single self-dependent unsigned update are admitted. The residual body must
 ;; not observe or write the summarized cell; guards must not depend on it.
-(def (counter-transition form cursor)
+(def (counter-transition (form : :pair) cursor)
   (and (eq? (car form) 'if)
        (pair? (cadr form)) (eq? (caadr form) 'line-bytes-any-in?)
        (equal? (cadadr form) `(line-index ,cursor))
@@ -22,7 +22,7 @@
               (equal? no `(set-uint ,name (uint 0)))
               (cons name (list-ref (cadr form) 3))))))
 
-(def (extract-counters forms cursor)
+(def (extract-counters (forms : :list) cursor) => :vector
   (let ((summaries '()))
     ;; Only unconditional updates can be moved out of their statement owner.
     ;; Do not descend through a conditional: its execution predicate matters.
@@ -34,7 +34,7 @@
                         (cons form rest)))) '() forms))
       (vector body summaries))))
 
-(def (fold-consumer-run-plan forms cursor (guards '()))
+(def (fold-consumer-run-plan (forms : :list) cursor (guards '()))
   ;; Derive a common interval from the complete consumer body, without an
   ;; all-idle premise. Consumer selectors may stay active: their support must
   ;; be disjoint from every write in the interval. Only last-byte overwrites
@@ -48,30 +48,33 @@
              (summaries (vector-ref initial 1))
              (writes (vector-ref (fold-statement-analysis body) 1))
              (counts (map car summaries)))
-        (def (total? value)
-          (null? (fold-eliminate-inert-branches
-                  (list (list 'if value '() '())) cursor)))
-        (def (admitted? forms)
-          (every
-           (lambda (form)
-             (case (car form)
-               ((if)
-                (let (selector (fold-expression-analysis (cadr form)))
-                  (and (null? (vector-ref selector 2))
-                       (not (any (cut memq <> (append writes counts))
-                                 (vector-ref selector 0)))
-                       ;; Cursor-dependent selectors can change mid-interval.
-                       (not (contains-cursor? (cadr form)))
-                       (admitted? (caddr form)) (admitted? (cadddr form)))))
-               ((set-bool set-uint)
-                (and (null? (vector-ref (fold-expression-analysis (caddr form)) 0))
-                     (total? (caddr form))))
-               (else #f))) forms))
-        (def (contains-cursor? value)
-          (and (pair? value)
-               (or (memq (car value) '(line-index line-step line-byte-equal?
-                                      line-bytes-any-in? line-bytes-all-in? line-bytes-in-set?))
-                   (any contains-cursor? (cdr value)))))
+        (def (total? value) => :boolean
+          (if (null? (fold-eliminate-inert-branches
+                      (list (list 'if value '() '())) cursor))
+            #t #f))
+        (def (admitted? forms) => :boolean
+          (if (every
+               (lambda (form)
+                 (case (car form)
+                   ((if)
+                    (let (selector (fold-expression-analysis (cadr form)))
+                      (and (null? (vector-ref selector 2))
+                           (not (any (cut memq <> (append writes counts))
+                                     (vector-ref selector 0)))
+                           ;; Cursor-dependent selectors can change mid-interval.
+                           (not (contains-cursor? (cadr form)))
+                           (admitted? (caddr form)) (admitted? (cadddr form)))))
+                   ((set-bool set-uint)
+                    (and (null? (vector-ref (fold-expression-analysis (caddr form)) 0))
+                         (total? (caddr form))))
+                   (else #f))) forms)
+            #t #f))
+        (def (contains-cursor? value) => :boolean
+          (if (and (pair? value)
+                   (or (memq (car value) '(line-index line-step line-byte-equal?
+                                          line-bytes-any-in? line-bytes-all-in? line-bytes-in-set?))
+                       (any contains-cursor? (cdr value))))
+            #t #f))
         (and (= (length counts) (length (delete-duplicates/hash counts)))
              (not (any (cut memq <> (append writes counts)) guards))
              (not (any (cut memq <> writes) counts))
@@ -81,7 +84,7 @@
              (vector guards (foldr append '() (map car (vector-ref regions 0)))
                      '(bool #t) body summaries))))))
 
-(def (fold-ordinary-run-plan forms cursor)
+(def (fold-ordinary-run-plan (forms : :list) cursor)
   (let* ((idle (fold-idle-run-plan forms cursor))
          (selected
           (or (fold-consumer-run-plan forms cursor)
@@ -112,7 +115,7 @@
                   (vector-ref selected 4) (vector support (vector-ref idle 1)))
           selected)) selected)))
 
-(def (fold-idle-run-plan forms cursor)
+(def (fold-idle-run-plan (forms : :list) cursor)
   (let* ((idle (fold-zero-state-support forms #t))
          (extracted (extract-counters (if idle (vector-ref idle 1) forms) cursor))
          (summaries (vector-ref extracted 1))
@@ -160,3 +163,16 @@
                           `(not (offset-less? (line-index ,cursor) (state-offset ,prefix)))
                           '(bool #t))
                         writes summaries))))))
+
+;; A sole overwrite does not expose intermediate matches. Its final value is
+;; the successor of the last matching byte, independent of the original slot.
+;; Ordered effects and state-dependent predicates keep the normal loop.
+(def (fold-last-match-plan (forms : :list) cursor)
+  (match forms
+    ([['if ['line-bytes-any-in? ['line-index read]
+                                ['line-step ['line-index next]] bytes]
+            [['set-uint target ['offset ['line-step ['line-index write]]]]]
+            []]]
+     (and (eq? cursor read) (eq? cursor next) (eq? cursor write)
+          (vector target bytes)))
+    (_ #f)))

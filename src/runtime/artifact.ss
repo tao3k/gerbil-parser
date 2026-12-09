@@ -48,29 +48,19 @@
         event-start
         event-end)
 
-;; parse-artifact-ref
-;; : (-> Alist Symbol Datum)
-(def (parse-artifact-ref artifact key)
+(def (parse-artifact-ref (artifact :- :list) (key :- :symbol))
   (alet (entry (assq key artifact))
     (cdr entry)))
 
-;; parse-artifact-events
-;; : (forall (a) (-> [(Pair Symbol a)] [Vector]))
-;; : (-> Alist List)
-(def parse-artifact-events (cut parse-artifact-ref <> 'events))
+(def (parse-artifact-events (artifact :- :list))
+  (parse-artifact-ref artifact 'events))
 
-;; parse-artifact-status
-;; : (forall (a) (-> [(Pair Symbol a)] Symbol))
-;; : (-> Alist Symbol)
-(def parse-artifact-status (cut parse-artifact-ref <> 'status))
+(def (parse-artifact-status (artifact :- :list))
+  (parse-artifact-ref artifact 'status))
 
-;; parse-artifact-success?
-;; : (-> Alist Boolean)
-(def parse-artifact-success?
-  (compose (cut eq? <> 'accepted) parse-artifact-status))
+(def (parse-artifact-success? (artifact :- :list)) => :boolean
+  (if (eq? (parse-artifact-status artifact) 'accepted) #t #f))
 
-;; event-kind
-;; : (-> Vector Symbol)
 (def (event-kind event)
   (let (valid-event
         (and (vector? event)
@@ -78,47 +68,34 @@
              event))
     (and valid-event (vector-ref valid-event 0))))
 
-;; token-event?
-;; : (-> Vector Boolean)
 (def +token-event-predicates+
   (list vector?
         (lambda (event) (= (vector-length event) 6))
         (lambda (event) (eq? (event-kind event) 'token))))
-(def token-event? (cut every-of +token-event-predicates+ <>))
+(def (token-event? event) => :boolean
+  (if (every-of +token-event-predicates+ event) #t #f))
 
-;; token-event-id
-;; : (-> Vector Fixnum)
-(def token-event-id (cut vector-ref <> 1))
-;; token-event-token-kind
-;; : (-> Vector Symbol)
-(def token-event-token-kind (cut vector-ref <> 2))
-;; token-event-lexeme
-;; : (-> Vector String)
-(def token-event-lexeme (cut vector-ref <> 3))
+(def (token-event-id (event :- :vector)) (vector-ref event 1))
+(def (token-event-token-kind (event :- :vector)) (vector-ref event 2))
+(def (token-event-lexeme (event :- :vector)) (vector-ref event 3))
 
-;; event-offset
-;; : (-> Alist Vector Fixnum)
-(def (event-offset offsets event)
+(def (event-offset (offsets :- :list) event)
   (alet (entry (assq (event-kind event) offsets))
     (vector-ref event (cdr entry))))
 
 (def +event-start-offsets+
   '((start-node . 3) (start-field . 2) (token . 4)))
 
-;; event-start
-;; : (-> Vector Fixnum)
-(def event-start (cut event-offset +event-start-offsets+ <>))
+(def (event-start event)
+  (event-offset +event-start-offsets+ event))
 
 (def +event-end-offsets+
   '((finish-node . 3) (finish-field . 2) (token . 5)))
 
-;; event-end
-;; : (-> Vector Fixnum)
-(def event-end (cut event-offset +event-end-offsets+ <>))
+(def (event-end event)
+  (event-offset +event-end-offsets+ event))
 
-;; make-token-event
-;; : (-> Fixnum Token Vector)
-(def (make-token-event id source-token)
+(def (make-token-event (id :- :fixnum) (source-token :~ token?)) => :vector
   (vector 'token id
           (token-kind source-token)
           (token-lexeme source-token)
@@ -127,8 +104,6 @@
 
 ;;; Linearizes the recognition tree and source tokens into one lossless ordered event stream.
 ;;; Node/token identifiers are allocated once; source gaps become trivia only here.
-;; recognition-events
-;; : (-> List Recognition Boolean Fixnum List)
 (defrule (with-recognition-event-walk tokens root trivia? source-byte-length
                                             node-emitter field-emitter token-emitter)
   (let* ((remaining tokens)
@@ -216,24 +191,20 @@
     (def (field-emitter tag field position) (emit! (vector tag field position)))
     (def (token-emitter id token) (emit! (make-token-event id token)))
     walk))
-(def (recognition-events tokens root trivia? source-byte-length)
+(def (recognition-events (tokens :- :list) root trivia? (source-byte-length :- :fixnum))
   (collect-canonical-events node-emitter field-emitter token-emitter
     (with-recognition-event-walk tokens root trivia? source-byte-length
                                 node-emitter field-emitter token-emitter)))
 
-;; flat-token-events
-;; : (-> List List)
-(def (flat-token-events tokens)
+(def (flat-token-events (tokens :- :list))
   (with-list-builder (emit)
     (let loop ((rest tokens) (id 0))
       (unless (null? rest)
         (emit (make-token-event id (car rest)))
         (loop (cdr rest) (+ id 1))))))
 
-;; artifact
-;; : (-> String String Symbol List List (? U8Vector) Alist)
-(def (artifact grammar-digest source status events diagnostics
-               (source-bytes #f))
+(def (artifact (grammar-digest :- :string) (source :- :string) (status :- :symbol)
+               (events :- :list) (diagnostics :- :list) (source-bytes #f))
   (let (bytes (or source-bytes
                  (with-parser-cost-stage 'artifact-source-encoding (string->utf8 source))))
     (with-parser-cost-stage 'artifact-source-identity
@@ -248,9 +219,8 @@
                  events
                  diagnostics)))))
 
-;; make-success-parse-artifact
-;; : (-> String String List Recognition Boolean Alist)
-(def (make-success-parse-artifact grammar-digest source tokens root trivia?)
+(def (make-success-parse-artifact (grammar-digest :- :string) (source :- :string)
+                                  (tokens :- :list) root trivia?)
   (let* ((source-bytes
           (with-parser-cost-stage 'artifact-source-encoding (string->utf8 source)))
          (source-byte-length (u8vector-length source-bytes))
@@ -268,10 +238,10 @@
 ;;; Interpret committed event bytecode directly into the canonical artifact.
 ;;; The program retains old source tokens only as proof operands: moved leaves
 ;;; bind and verify the actual current source token, never a copied substitute.
-(def (event-program-root? value)
+(def (event-program-root? value) => :boolean
   (if (recognition-relocation? value)
     (event-program-root? (recognition-relocation-value value))
-    (event-program-value? value)))
+    (if (event-program-value? value) #t #f)))
 (def (event-program-root-code root)
   (let loop ((value root) (delta 0) (moved? #f))
     (if (recognition-relocation? value)
@@ -324,7 +294,7 @@
               ;; opening ID is retained by the traversal frame, including the
               ;; iterative depth fallback, rather than a second node-ID stack.
               (unless (integer? node-id) (error "event node has no opening ID"))
-              (let (end (if (= node-id 0) source-byte-length position))
+              (let (end (if (eqv? node-id 0) source-byte-length position))
                 (emit-trivia-until! end)
                 (node-emitter 'finish-node node-id name end)))
              ((open-field)
@@ -338,7 +308,7 @@
         (error "event program is incomplete"))
       (void))))
 
-(def (event-program-events tokens root trivia? source-byte-length)
+(def (event-program-events (tokens :- :list) root trivia? (source-byte-length :- :fixnum))
   (collect-canonical-events node-emitter field-emitter token-emitter
     (with-event-program-walk tokens root trivia? source-byte-length
                              node-emitter field-emitter token-emitter)))
@@ -356,17 +326,18 @@
 
 ;;; Assemble already canonical events from a committed generated path.
 (def (make-success-parse-artifact/canonical-events
-      grammar-digest source events source-bytes)
+      (grammar-digest :- :string) (source :- :string) (events :- :list) (source-bytes :- :u8vector))
   (artifact grammar-digest source 'accepted events '() source-bytes))
 
 ;;; Named raw descriptors remain available for inspection. The generated HCL
 ;;; hot path stores their operation, name, and byte offset in a flat tape.
-(defstruct raw-parse-event (operation name byte-offset) transparent: #t)
+(defstruct raw-parse-event (operation name byte-offset) transparent: #t final: #t)
 
 ;;; Resolve trivia and allocate canonical IDs once, after the speculative
 ;;; parser commits a populated prefix of the request-local tape.
 (def (make-success-parse-artifact/raw-event-tape
-      grammar-digest source tokens tape raw-count trivia? source-bytes)
+      (grammar-digest :- :string) (source :- :string) (tokens :- :list)
+      (tape :- :vector) (raw-count :- :fixnum) trivia? (source-bytes :- :u8vector))
   (let (events
         (with-parser-cost-stage 'artifact-event-publication
           (raw-event-tape-events tokens tape raw-count trivia?
@@ -375,7 +346,8 @@
 
 ;; Event resolution owns exactly the committed tape and canonical event list.
 ;; Keep source encoding/hash/header construction outside this boundary.
-(def (raw-event-tape-events tokens tape raw-count trivia? source-byte-length)
+(def (raw-event-tape-events (tokens :- :list) (tape :- :vector) (raw-count :- :fixnum)
+                            trivia? (source-byte-length :- :fixnum))
   (let* ((remaining tokens)
          (events (cons #f '()))
          (tail events)
@@ -440,7 +412,8 @@
 
 ;;; A certified same-width edit changes exactly one token event. The unchanged
 ;;; suffix remains shared, including node and field events.
-(def (make-same-width-token-artifact old-artifact source token-id source-token)
+(def (make-same-width-token-artifact (old-artifact :- :list) (source :- :string)
+                                     (token-id :- :fixnum) (source-token :~ token?))
   (unless (parse-artifact-success? old-artifact)
     (error "token event reuse requires an accepted artifact"))
   (let (events
@@ -462,8 +435,9 @@
 
 ;;; Preserve the event topology while rebasing offsets after one token whose
 ;;; byte width changed. Event boundaries inside a token are not admissible.
-(def (make-shifted-token-artifact old-artifact source token-id
-                                  token-start token-end source-token delta)
+(def (make-shifted-token-artifact (old-artifact :- :list) (source :- :string)
+                                  (token-id :- :fixnum) (token-start :- :fixnum)
+                                  (token-end :- :fixnum) (source-token :~ token?) (delta :- :fixnum))
   (unless (parse-artifact-success? old-artifact)
     (error "shifted token reuse requires an accepted artifact"))
   (let ((replaced? #f) (shared 0))
@@ -519,17 +493,18 @@
 ;;; Each old token boundary in a certified window has one new boundary. LR
 ;;; reductions can only place node and field boundaries at token boundaries,
 ;;; so the event topology remains valid when their offsets are remapped.
-(def (token-groups-match? groups tokens)
-  (let groups-loop ((groups groups) (tokens tokens))
-    (if (null? groups) (null? tokens)
-      (let group-loop ((group (car groups)) (tokens tokens))
-        (cond
-         ((null? group) (groups-loop (cdr groups) tokens))
-         ((or (null? tokens) (not (equal? (car group) (car tokens)))) #f)
-         (else (group-loop (cdr group) (cdr tokens))))))))
+(def (token-groups-match? (groups :- :list) (tokens :- :list)) => :boolean
+  (if (let groups-loop ((groups groups) (tokens tokens))
+        (if (null? groups) (null? tokens)
+          (let group-loop ((group (car groups)) (tokens tokens))
+            (cond
+             ((null? group) (groups-loop (cdr groups) tokens))
+             ((or (null? tokens) (not (equal? (car group) (car tokens)))) #f)
+             (else (group-loop (cdr group) (cdr tokens)))))))
+    #t #f))
 
-(def (make-certified-window-artifact old-artifact source first-id
-                                      old-window new-window delta
+(def (make-certified-window-artifact (old-artifact :- :list) (source :- :string) (first-id :- :fixnum)
+                                      old-window (new-window :- :list) (delta :- :fixnum)
                                       (assigned #f) (boundaries #f))
   (unless (and (parse-artifact-success? old-artifact)
                (pair? old-window)
@@ -627,9 +602,8 @@
                  source 'accepted events '())
        shared))))
 
-;; make-failure-parse-artifact
-;; : (-> String String List Datum Alist)
-(def (make-failure-parse-artifact grammar-digest source tokens diagnostic)
+(def (make-failure-parse-artifact (grammar-digest :- :string) (source :- :string)
+                                  (tokens :- :list) diagnostic)
   (let (value
         (artifact grammar-digest source 'rejected
                   (with-parser-cost-stage 'artifact-event-publication
@@ -637,16 +611,13 @@
                   (list diagnostic)))
     value))
 
-;; digest?
-;; : (-> Datum Boolean)
-(def (digest? value)
-  (and (string? value)
-       (= (string-length value) 71)
-       (string=? (substring value 0 7) "sha256:")))
+(def (digest? value) => :boolean
+  (if (and (string? value)
+           (= (string-length value) 71)
+           (string=? (substring value 0 7) "sha256:"))
+    #t #f))
 
-;; require-event-shape
-;; : (-> Vector Fixnum Void)
-(def (require-event-shape event length)
+(def (require-event-shape event (length :- :fixnum))
   (unless (and (vector? event) (= (vector-length event) length))
     (error "invalid CST event shape" event)))
 
@@ -659,8 +630,6 @@
 ;;; directly, prove complete character coverage and hash that input once.
 ;;; Malformed streams
 ;;; still fail closed and never become observable parse artifacts.
-;; validate-parse-artifact!
-;; : (-> Alist String)
 (def (validate-parse-artifact! artifact (expected-source #f))
   (unless (and (list? artifact)
                (equal? (parse-artifact-ref artifact 'schema)
@@ -783,33 +752,30 @@
           diagnostics)))
       source)))
 
-(def (source-lexeme-at? source offset lexeme)
+(def (source-lexeme-at? (source :- :string) (offset :- :fixnum) (lexeme :- :string)) => :boolean
   ;; Callers prove containment first. Compare characters directly, without a
   ;; temporary substring or encoding; byte coverage is checked independently.
   (let (width (string-length lexeme))
-    (let loop ((index 0))
-      (or (= index width)
-          (and (char=? (string-ref source (+ offset index)) (string-ref lexeme index))
-               (loop (+ index 1)))))))
+    (if (let loop ((index 0))
+          (or (= index width)
+              (and (char=? (string-ref source (+ offset index)) (string-ref lexeme index))
+                   (loop (+ index 1)))))
+      #t #f)))
 
-(def (parse-artifact-valid-for-source? artifact source)
-  (and (string? source)
-       (with-catch (lambda (_) #f)
-         (lambda () (validate-parse-artifact! artifact source) #t))))
+(def (parse-artifact-valid-for-source? artifact source) => :boolean
+  (if (and (string? source)
+           (with-catch (lambda (_) #f)
+             (lambda () (validate-parse-artifact! artifact source) #t)))
+    #t #f))
 
-;; parse-artifact-valid?
-;; : (forall (a) (-> [(Pair Symbol a)] Boolean))
-;; : (-> Alist Boolean)
-(def (parse-artifact-valid? artifact)
-  (with-catch
-   (lambda (_condition) #f)
-   (lambda ()
-     (validate-parse-artifact! artifact)
-     #t)))
+(def (parse-artifact-valid? artifact) => :boolean
+  (if (with-catch
+       (lambda (_condition) #f)
+       (lambda ()
+         (validate-parse-artifact! artifact)
+         #t))
+    #t #f))
 
-;; parse-artifact-roundtrip
-;; : (forall (a) (-> [(Pair Symbol a)] String))
-;; : (-> Alist String)
 (def (parse-artifact-roundtrip artifact)
   (let (source
         (with-catch

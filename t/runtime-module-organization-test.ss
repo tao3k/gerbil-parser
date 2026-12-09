@@ -1,9 +1,11 @@
-(import :gerbil-parser/language-test-support)
+(import :gerbil-parser/language-support/testing)
 ;;; -*- Gerbil -*-
 ;;; Source-form correspondence for the runtime split, with one admitted
 ;;; capture algorithm delta covered by the independent frozen semantic control.
 (import (only-in :std/test check test-case test-suite)
-        (only-in :std/misc/process run-process))
+        (only-in :std/misc/process run-process)
+        (only-in :tao3k/yuanxu/module-system/source/role-forms
+                 module-role-file yuanxu-module-allowed-entrypoint-roles))
 
 (def base "f57d2aa6502bd39b62119cdd2e5a95469ef6fd9f")
 (def (read-forms port)
@@ -118,7 +120,7 @@
 ;;; Native backend execution controls own its behavior; all other forms still
 ;;; compare to the frozen split input. Unknown or duplicate owners stay visible.
 (def semantic-exports '(RecognitionSemantics. EventSemantics. select-lr-action-factory
-                       select-lr-action-factory$poo-clos-generic prepare-lr-semantics))
+                       select-lr-action-factory$clos-generic prepare-lr-semantics))
 (def semantic-owners '(lr-prepared-semantics capture-lr-reducers
                       prepare-lr-recognition-semantics prepare-lr-semantics
                       default-recognition-semantics default-event-reducers))
@@ -150,15 +152,33 @@
 (defparser-check (admit-semantic-delta original actual)
   (equal (semantic-owners-valid? actual) #t)
   (act (without-semantic-extensions original actual)))
+(defparser-check (admit-incremental-final-structs-delta original actual)
+  (scope ((sealed '(incremental-session-state edit-record)))
+    (locals ((sealed-struct? (lambda (form)
+               (and (pair? form) (eq? (car form) 'defstruct) (memq (cadr form) sealed)))))
+      (each (name) (sealed)
+        (scope ((old (filter (lambda (form) (and (sealed-struct? form) (eq? (cadr form) name))) original))
+                (new (filter (lambda (form) (and (sealed-struct? form) (eq? (cadr form) name))) actual)))
+          (equal (length old) 1)
+          (equal (length new) 1)
+          (equal (car new) (append (car old) '(final: #t)))))
+      (act (map (lambda (form)
+                  (if (sealed-struct? form)
+                    (find (lambda (old) (and (sealed-struct? old) (eq? (cadr old) (cadr form)))) original)
+                    form))
+                actual)))))
 (defparser-check (check-family family)
   (sequential ((facade (string-append "src/runtime/" family ".ss"))
          (directory (string-append "src/runtime/" family))
          (original (run-process (list "git" "show" (string-append base ":" facade))
                                 coprocess: read-forms))
          (current (call-with-input-file facade read-forms))
+         (role-files (map module-role-file yuanxu-module-allowed-entrypoint-roles))
          (owners (map (lambda (name)
                         (call-with-input-file (path-expand name directory) read-forms))
-                      (filter (lambda (name) (equal? (path-extension name) ".ss"))
+                      (filter (lambda (name)
+                                (and (equal? (path-extension name) ".ss")
+                                     (not (member name role-files))))
                               (directory-files directory)))))
     (equal (behavior current)  '())
     (scope ((exports (filter (lambda (f) (eq? (car f) 'export)) current))
@@ -173,9 +193,13 @@
         (equal exports expected)))
     (scope ((actual (apply append (map behavior owners))))
       (equal (same-forms? (behavior original)
-                         (if (equal? family "lr-parser")
+                         (cond
+                          ((equal? family "lr-parser")
                            (parser-check-result admit-stream-deltas (behavior original) (parser-check-result admit-capture-delta (behavior original)
-                             (parser-check-result admit-semantic-delta (behavior original) actual))) actual))  #t))))
+                             (parser-check-result admit-semantic-delta (behavior original) actual))))
+                          ((equal? family "incremental")
+                           (parser-check-result admit-incremental-final-structs-delta (behavior original) actual))
+                          (else actual)))  #t))))
 (deflanguage-parser-tests runtime-module-organization-test "Runtime module organization correspondence"
   (engine)
     (scenario "LR facade and private owners retain every execution form exactly once"

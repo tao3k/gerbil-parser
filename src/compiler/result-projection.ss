@@ -2,7 +2,7 @@
 (import (only-in ../language/result-profile result-plan? result-plan-recipe))
 (export result-profile-scheme-source)
 
-(def (projection-operation-source operation index)
+(def (projection-operation-source (operation : :list) (index : :fixnum))
   (let ((field (cadr operation)) (capture `(vector-ref captures ,index)))
     (case (car operation)
       ((token)
@@ -34,7 +34,7 @@
           (set! tokens (recognition-sequence-append tokens (cdr value)))))
       (else (error "unadmitted result projection opcode" operation)))))
 
-(def (projection-executor-source row)
+(def (projection-executor-source (row : :list))
   (let* ((operations (cdddr row))
          (single (and (pair? operations) (null? (cdr operations)) (car operations))))
     `(cons ',(car row)

@@ -4,26 +4,29 @@
         (only-in :clan/poo/object object? .ref .slot?))
 (export source-schema? source-schema-receipt)
 
-(def (source-schema-ref value key)
+(def (source-schema-ref value (key : :symbol))
   (if (object? value)
     (and (.slot? value key) (.ref value key))
     (let (row (assq key value)) (and row (cdr row)))))
 
 (def (nonempty-string? value)
-  (and (string? value) (positive? (string-length value))))
+  => :boolean
+  (if (and (string? value) (positive? (string-length value))) #t #f))
 
 (def (source-schema? value)
-  (and (or (object? value)
-           (and (list? value)
-                (every (lambda (row)
-                         (and (pair? row) (memq (car row)
-                           '(schema namespace sourceVersion upstreamCommit)))) value)
-                (= (length value) 4)
-                (= (length (delete-duplicates/hash (map car value))) 4)))
-       (nonempty-string? (source-schema-ref value 'schema))
-       (symbol? (source-schema-ref value 'namespace))
-       (nonempty-string? (source-schema-ref value 'sourceVersion))
-       (nonempty-string? (source-schema-ref value 'upstreamCommit))))
+  => :boolean
+  (if (and (or (object? value)
+               (and (list? value)
+                    (every (lambda (row)
+                             (and (pair? row) (memq (car row)
+                               '(schema namespace sourceVersion upstreamCommit)))) value)
+                    (= (length value) 4)
+                    (= (length (delete-duplicates/hash (map car value))) 4)))
+           (nonempty-string? (source-schema-ref value 'schema))
+           (symbol? (source-schema-ref value 'namespace))
+           (nonempty-string? (source-schema-ref value 'sourceVersion))
+           (nonempty-string? (source-schema-ref value 'upstreamCommit)))
+    #t #f))
 
 ;;; Only name and optional normalization/disambiguation vary per receipt.
 ;;; Published records remain ordinary values, independent of POO construction.

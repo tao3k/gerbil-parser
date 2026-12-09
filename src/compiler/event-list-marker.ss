@@ -5,40 +5,42 @@
 (export event-line-indent-column scan-event-list-marker
         event-byte-indent-column scan-event-list-marker-bytes)
 
-(def (horizontal? byte)
-  (memv byte '(9 32)))
+(def (horizontal? byte) => :boolean
+  (if (memv byte '(9 32)) #t #f))
 
-(def (content-end bytes (floor 0) (until (u8vector-length bytes)))
-  (let loop ((cursor until))
-    (if (and (> cursor floor) (memv (u8vector-ref bytes (- cursor 1)) '(10 13)))
-      (loop (- cursor 1)) cursor)))
+(def (content-end (bytes : :u8vector) (floor 0) (until (u8vector-length bytes)))
+  (using ((floor : :fixnum) (until : :fixnum))
+    (let loop ((cursor until))
+      (if (and (> cursor floor) (memv (u8vector-ref bytes (- cursor 1)) '(10 13)))
+        (loop (- cursor 1)) cursor))))
 
-(def (line-indent bytes limit tab-width (from 0))
+(def (line-indent (bytes : :u8vector) (limit : :fixnum) tab-width (from 0))
   (unless (and (exact-integer? tab-width) (> tab-width 0))
     (error "event list tab width must be positive" tab-width))
-  (let loop ((cursor from) (column 0))
-    (if (and (< cursor limit) (horizontal? (u8vector-ref bytes cursor)))
-      (loop (+ cursor 1)
-            (if (= (u8vector-ref bytes cursor) 9)
-              (* (+ (quotient column tab-width) 1) tab-width)
-              (+ column 1)))
-      (values cursor column))))
+  (using ((tab-width :- :integer) (from : :fixnum))
+    (let loop ((cursor from) (column 0))
+      (if (and (< cursor limit) (horizontal? (u8vector-ref bytes cursor)))
+        (loop (+ cursor 1)
+              (if (= (u8vector-ref bytes cursor) 9)
+                (* (+ (quotient column tab-width) 1) tab-width)
+                (+ column 1)))
+        (values cursor column)))))
 
-(def (event-line-indent-column line tab-width)
+(def (event-line-indent-column (line : :string) tab-width)
   (let (bytes (string->utf8 line))
     (event-byte-indent-column bytes 0 (u8vector-length bytes) tab-width)))
 
-(def (event-byte-indent-column bytes from until tab-width)
+(def (event-byte-indent-column (bytes : :u8vector) (from : :fixnum) (until : :fixnum) tab-width)
   (let-values (((_ column) (line-indent bytes (content-end bytes from until) tab-width from)))
     column))
 
-(def (ascii-digit? byte)
-  (<= 48 byte 57))
+(def (ascii-digit? byte) => :boolean
+  (if (<= 48 byte 57) #t #f))
 
-(def (ascii-alpha? byte)
-  (or (<= 65 byte 90) (<= 97 byte 122)))
+(def (ascii-alpha? byte) => :boolean
+  (if (or (<= 65 byte 90) (<= 97 byte 122)) #t #f))
 
-(def (ordered-end bytes first limit)
+(def (ordered-end (bytes : :u8vector) (first : :fixnum) (limit : :fixnum))
   (let (byte (u8vector-ref bytes first))
     (cond
      ((ascii-digit? byte)
@@ -51,21 +53,22 @@
            (+ first 2)))
      (else #f))))
 
-(def (scan-event-list-marker line start unordered ordered? tab-width)
+(def (scan-event-list-marker (line : :string) (start : :fixnum) unordered ordered? tab-width)
   (unless (and (string? unordered) (> (string-length unordered) 0)
                (every (lambda (character) (< (char->integer character) 128))
                       (string->list unordered)))
     (error "event list markers must be nonempty ASCII" unordered))
-  (let* ((bytes (string->utf8 line))
-         (marker (scan-event-list-marker-bytes bytes 0 (u8vector-length bytes)
-                                              (string->utf8 unordered) ordered? tab-width)))
-    (when marker
-      (for-each (lambda (index) (vector-set! marker index (+ start (vector-ref marker index)))) '(2 3 4)))
-    marker))
+  (using ((unordered :- :string))
+    (let* ((bytes (string->utf8 line))
+           (marker (scan-event-list-marker-bytes bytes 0 (u8vector-length bytes)
+                                                (string->utf8 unordered) ordered? tab-width)))
+      (when marker
+        (for-each (lambda (index) (vector-set! marker index (+ start (vector-ref marker index)))) '(2 3 4)))
+      marker)))
 
 ;; The compiler admits the ASCII marker constant. Byte positions are absolute
 ;; within the borrowed request buffer; indentation columns stay frame-relative.
-(def (scan-event-list-marker-bytes bytes from until unordered-bytes ordered? tab-width)
+(def (scan-event-list-marker-bytes (bytes : :u8vector) (from : :fixnum) (until : :fixnum) (unordered-bytes : :u8vector) ordered? tab-width)
   (let (limit (content-end bytes from until))
     (let-values (((first column) (line-indent bytes limit tab-width from)))
       (and (< first limit)

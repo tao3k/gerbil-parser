@@ -3,7 +3,7 @@
 
 (import (only-in ./token make-token token? token-lexeme token-end token-start)
         (only-in ./event-program event-program-value? event-program-value-start event-program-value-end))
-(export prepare-recognition-source recognition-source? recognition-source-text
+(export recognition-node recognition-source prepare-recognition-source recognition-source? recognition-source-text
         recognition-source-offset recognition-source-token recognition-source-node
         relocate-recognition-value
         recognition-relocation? recognition-relocation-value recognition-relocation-delta
@@ -36,7 +36,7 @@
 ;;; Position views share the semantic subtree. Collapse repeated moves of the
 ;;; same view so successive edits do not retain a chain of source snapshots.
 (defstruct recognition-relocation (value delta) transparent: #t final: #t)
-(def (relocate-recognition-value value delta (force? #f))
+(def (relocate-recognition-value value (delta :- :fixnum) (force? #f))
   (cond
    ((recognition-relocation? value)
     (make-recognition-relocation (recognition-relocation-value value)
@@ -44,7 +44,6 @@
    ((and (zero? delta) (not force?)) value)
    (else (make-recognition-relocation value delta))))
 
-;; : (-> RecognitionValue Nat)
 (def (recognition-value-start value)
   (cond
    ((recognition-relocation? value)
@@ -85,7 +84,6 @@
 (def (recognition-value-bounds value)
   (with-recognition-value-bounds value (start end) (values start end)))
 
-;; : (-> RecognitionValue Nat)
 (def (recognition-value-end value)
   (cond
    ((recognition-relocation? value)
@@ -101,7 +99,7 @@
 ;;; linear in characters; every node/token endpoint is then a constant-time
 ;;; lookup, including nonmonotonic recursive publication. Own the text so a
 ;;; caller cannot invalidate admitted boundaries by mutating the original token.
-(defstruct recognition-source (owned-text origin offsets))
+(defstruct recognition-source (owned-text origin offsets) final: #t)
 
 (def (prepare-recognition-source token)
   (unless (and (token? token) (exact-integer? (token-start token))
@@ -133,10 +131,10 @@
                 (+ byte (cond ((< code #x80) 1) ((< code #x800) 2)
                               ((< code #x10000) 3) (else 4))) index))))))
 
-(def (recognition-source-text source)
+(def (recognition-source-text (source :- recognition-source))
   (string-copy (recognition-source-owned-text source)))
 
-(def (recognition-source-offset source character)
+(def (recognition-source-offset (source :- recognition-source) character)
   (unless (and (exact-integer? character) (<= 0 character)
                (<= character (string-length (recognition-source-owned-text source))))
     (error "recognition boundary outside admitted source" character))
@@ -144,13 +142,14 @@
     (if index (vector-ref index character)
       (+ (recognition-source-origin source) character))))
 
-(def (recognition-source-token source kind start end)
+(def (recognition-source-token (source :- recognition-source) (kind :- :symbol) (start :- :fixnum) (end :- :fixnum))
   (unless (<= start end) (error "reversed recognition token bounds" start end))
   (let ((begin (recognition-source-offset source start))
         (finish (recognition-source-offset source end)))
     (make-token kind (substring (recognition-source-owned-text source) start end) begin finish)))
 
-(def (recognition-source-node source kind start end children)
+(def (recognition-source-node (source :- recognition-source) (kind :- :symbol) (start :- :fixnum) (end :- :fixnum) (children :- :list))
+  => recognition-node
   (unless (<= start end) (error "reversed recognition node bounds" start end))
   (make-recognition-node kind (recognition-source-offset source start)
                          (recognition-source-offset source end) children))

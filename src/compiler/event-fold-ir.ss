@@ -13,7 +13,7 @@
                  fold-join-marks-handled?
                  fold-unsigned? rust-state-name validate-state-names))
 (export event-fold-ir event-fold-ir-json)
-(def (fold-predicate-ir expression states indices allow-line?)
+(def (fold-predicate-ir expression (states : :list) (indices : :list) allow-line?)
   (unless (pair? expression)
     (error "event fold predicate must be structured" expression))
   (case (car expression)
@@ -231,12 +231,13 @@
               (car parts) (cdr parts))))
     (else (error "unsupported event fold predicate" expression))))
 
-(def (fold-final-token-offset? expression)
-  (and (pair? expression)
-       (eq? (car expression) (quote state-offset))
-       (= (length expression) 2)))
+(def (fold-final-token-offset? expression) => :boolean
+  (if (and (pair? expression)
+           (eq? (car expression) (quote state-offset))
+           (= (length expression) 2))
+    #t #f))
 
-(def (fold-statements-ir grammar statements states indices allow-line? (helpers '()))
+(def (fold-statements-ir grammar (statements : :list) (states : :list) (indices : :list) allow-line? (helpers '()))
   (list->vector
    (map
     (lambda (form)
@@ -412,7 +413,7 @@
         (else (error "unsupported event fold statement" form))))
     statements)))
 
-(def (fold-initial-ir initial)
+(def (fold-initial-ir (initial : :list))
   (list->vector
    (map (lambda (declaration)
           (let ((name (rust-state-name (car declaration)))
@@ -425,8 +426,9 @@
              (else (hash ("kind" "let_usize_stack") ("name" name))))))
         initial)))
 
-(def (event-fold-ir name grammar root initial line-forms finish-forms
-                         (helpers '()) (parameters '()))
+(def (event-fold-ir (name : :symbol) grammar (root : :symbol) (initial : :list)
+                    (line-forms : :list) (finish-forms : :list)
+                    (helpers '()) (parameters '()))
   (let* ((states (fold-initial-states initial))
          (helper-ir
           (list->vector
@@ -497,7 +499,8 @@
     (when (pair? helpers) (hash-put! payload "helpers" helper-ir))
     payload))
 
-(def (event-fold-ir-json name grammar root initial line-forms finish-forms
+(def (event-fold-ir-json (name : :symbol) grammar (root : :symbol) (initial : :list)
+                         (line-forms : :list) (finish-forms : :list)
                          (helpers '()) (parameters '()))
   (json->string
    (event-fold-ir name grammar root initial line-forms finish-forms helpers parameters)

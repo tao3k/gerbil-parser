@@ -19,10 +19,11 @@
 (export ShellSourceStrategy. LineSourceStrategy.)
 ;;; Shape classification is separate from semantic compilation. The compiler
 ;;; admits each plan once and uses that same owned plan for identity and runtime.
-(def (shell-source-admit? candidate)
-  (and (andmap (lambda (slot) (.slot? candidate slot))
-               '(regions scanner parts results commands))
-       (region-plan? (.ref candidate 'regions))))
+(def (shell-source-admit? candidate) => :boolean
+  (if (and (andmap (lambda (slot) (.slot? candidate slot))
+                   '(regions scanner parts results commands))
+           (region-plan? (.ref candidate 'regions)))
+    #t #f))
 (def (compile-shell-source candidate)
   (let* ((program (compile-command-contextual-program candidate))
          (results (contextual-program-results program))
@@ -43,11 +44,12 @@
   (declare-source-strategy-provider 'shell shell-source-admit? compile-shell-source))
 (def ShellSourceStrategy.
   (.o (:: self SourceStrategy.) provider: +shell-source-provider+ regions: #f scanner: #f results: #f parts: #f commands: #f))
-(def (line-source-admit? candidate)
-  (and (andmap (lambda (slot) (.slot? candidate slot)) '(root-kind token-kind required-prefix))
-       (symbol? (.ref candidate 'root-kind)) (symbol? (.ref candidate 'token-kind))
-       (string? (.ref candidate 'required-prefix))
-       (.slot? candidate 'results)))
+(def (line-source-admit? candidate) => :boolean
+  (if (and (andmap (lambda (slot) (.slot? candidate slot)) '(root-kind token-kind required-prefix))
+           (symbol? (.ref candidate 'root-kind)) (symbol? (.ref candidate 'token-kind))
+           (string? (.ref candidate 'required-prefix))
+           (.slot? candidate 'results))
+    #t #f))
 (def (compile-line-source candidate)
   (let* ((program (compile-line-contextual-program candidate))
          (ir (contextual-program-ir program))
@@ -70,7 +72,7 @@
         (with-parser-cost-stage 'source-scan
           (map (lambda (token) (result-plan-token results token))
                (source-scanner-tokens worker 'lines)))))
-    (def (parse source scanner digest)
+    (def (parse source (scanner : :procedure) (digest : :string))
       (let (tokens (scanner source))
         (if (and (<= (string-length prefix) (string-length source))
                  (equal? prefix (substring source 0 (string-length prefix))))

@@ -14,7 +14,7 @@
 (def current-fold-scheme-idle-plan (make-parameter #f))
 (def current-fold-scheme-tape-kinds (make-parameter #f))
 (def current-fold-scheme-effect-only (make-parameter #f))
-(def (fold-scheme-event tag (kind #f) (from 0) (until 0))
+(def (fold-scheme-event (tag : :symbol) (kind #f) (from 0) (until 0))
   (let (kinds (current-fold-scheme-tape-kinds))
     (if kinds
       (case tag
@@ -28,27 +28,28 @@
         ((finish) '(set! events (cons '(finish) events)))
         ((start) `(set! events (cons '(start ,kind) events)))
         ((token) `(set! events (cons (list 'token ',kind ,from ,until) events)))))))
-(def (fold-scheme-observed name code)
+(def (fold-scheme-observed (name : :symbol) code)
   (case (current-fold-scheme-diagnostics)
     ((counts) `(begin (fold-cost-count! ',name) ,code))
     ((#f) code)
     (else `(call-with-fold-cost ',name (lambda () ,code)))))
 
-(def (fold-scheme-fresh-name prefix)
+(def (fold-scheme-fresh-name (prefix : :symbol))
   (let (ordinal (current-fold-scheme-counter))
     (current-fold-scheme-counter (+ ordinal 1))
     (string->symbol
      (string-append "%event-fold-" (symbol->string (current-fold-scheme-prefix))
                     "-" (symbol->string prefix) "-" (number->string ordinal)))))
 
-(def (contains-variable? code name)
-  (cond ((eq? code name) #t)
-        ((not (pair? code)) #f)
-        ((eq? (car code) 'quote) #f)
-        (else (or (contains-variable? (car code) name)
-                  (contains-variable? (cdr code) name)))))
+(def (contains-variable? code (name : :symbol)) => :boolean
+  (if (cond ((eq? code name) #t)
+            ((not (pair? code)) #f)
+            ((eq? (car code) 'quote) #f)
+            (else (or (contains-variable? (car code) name)
+                      (contains-variable? (cdr code) name))))
+    #t #f))
 
-(def (rename-variables code names)
+(def (rename-variables code (names : :list))
   (cond
    ((symbol? code) (let (entry (assq code names)) (if entry (cdr entry) code)))
    ((not (pair? code)) code)
@@ -56,24 +57,26 @@
    (else (cons (rename-variables (car code) names)
                (rename-variables (cdr code) names)))))
 
-(def (substantial-code? code)
+(def (substantial-code? code) => :boolean
   ;; A bounded walk avoids traversing large constants or counting entire trees.
-  (let loop ((pending (list code)) (remaining 24))
-    (cond ((<= remaining 0) #t)
-          ((null? pending) #f)
-          (else
-           (let (node (car pending))
-             (if (and (pair? node) (not (eq? (car node) 'quote)))
-               (loop (cons (car node) (cons (cdr node) (cdr pending))) (- remaining 1))
-               (loop (cdr pending) (- remaining 1))))))))
+  (if (let loop ((pending (list code)) (remaining 24))
+        (cond ((<= remaining 0) #t)
+              ((null? pending) #f)
+              (else
+               (let (node (car pending))
+                 (if (and (pair? node) (not (eq? (car node) 'quote)))
+                   (loop (cons (car node) (cons (cdr node) (cdr pending))) (- remaining 1))
+                   (loop (cdr pending) (- remaining 1)))))))
+    #t #f))
 
-(def (writes-variable? code name)
-  (and (pair? code) (not (eq? (car code) 'quote))
-       (or (and (eq? (car code) 'set!) (eq? (cadr code) name))
-           (writes-variable? (car code) name)
-           (writes-variable? (cdr code) name))))
+(def (writes-variable? code (name : :symbol)) => :boolean
+  (if (and (pair? code) (not (eq? (car code) 'quote))
+           (or (and (eq? (car code) 'set!) (eq? (cadr code) name))
+               (writes-variable? (car code) name)
+               (writes-variable? (cdr code) name)))
+    #t #f))
 
-(def (share-code code bindings indices statements?)
+(def (share-code code (bindings : :list) (indices : :list) statements?)
   (let (cache (current-fold-scheme-expressions))
     (if (and cache (substantial-code? code))
       (let* ((free
@@ -108,10 +111,10 @@
             `(,name ,@base ,@free))))
       code)))
 
-(def (fold-scheme-share-expression code bindings indices)
+(def (fold-scheme-share-expression code (bindings : :list) (indices : :list))
   (share-code code bindings indices #f))
 
-(def (fold-scheme-share-statements statements bindings indices)
+(def (fold-scheme-share-statements (statements : :list) (bindings : :list) (indices : :list))
   ;; A direct tape is a private mutable owner. Internal transitions need no
   ;; owner-valued result: publication and the outer source fold retain it.
   ;; Keep list-producing Fold's result threading unchanged.

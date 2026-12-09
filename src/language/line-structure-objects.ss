@@ -2,10 +2,10 @@
 ;;; POO-native contextual parser declarations; no public alist DSL.
 
 (import (only-in :clan/poo/object .o .ref)
-        (only-in :tao3k/yuanxu/object-types/contracts
+        (only-in :tao3k/yuanxu/types/contracts
                  yuanxu-contract-admit
                  yuanxu-validation-evidence-accepted?)
-        (only-in :tao3k/yuanxu/object-family/interface
+        (only-in :tao3k/yuanxu/object/interface
                  defpoo-object-family)
         (only-in ./line-structure-types
                  +line-structure-schema+ +line-structure-kind+
@@ -73,9 +73,10 @@
              (.ref evidence 'diagnostics)))
     candidate))
 
-(def (admitted-line? contract candidate)
-  (yuanxu-validation-evidence-accepted?
-   (yuanxu-contract-admit contract candidate #f)))
+(def (admitted-line? contract candidate) => :boolean
+  (if (yuanxu-validation-evidence-accepted?
+       (yuanxu-contract-admit contract candidate #f))
+    #t #f))
 
 (def (make-heading-line marker-value separator-value
                         section-node-value heading-node-value heading-token-value
@@ -302,18 +303,18 @@
    (key-line-trivia-token trivia-token))
   (projections))
 
-(def (line-structure? value)
+(def (line-structure? value) => :boolean
   (admitted-line? LineStructureContract value))
-(def (heading-line? value)
+(def (heading-line? value) => :boolean
   (admitted-line? HeadingLineContract value))
-(def (block-line? value)
+(def (block-line? value) => :boolean
   (admitted-line? BlockLineContract value))
-(def (text-line? value)
+(def (text-line? value) => :boolean
   (admitted-line? TextLineContract value))
-(def (key-value-line? value)
+(def (key-value-line? value) => :boolean
   (admitted-line? KeyValueLineContract value))
-(def (table-line? value)
+(def (table-line? value) => :boolean
   (admitted-line? TableLineContract value))
 
-(def (list-line? value)
+(def (list-line? value) => :boolean
   (admitted-line? ListLineContract value))

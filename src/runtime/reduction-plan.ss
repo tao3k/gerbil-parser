@@ -3,7 +3,7 @@
 ;; Semantic dispatch needs generic declarations only. Keep class lifecycle,
 ;; reflection and aggregate CLOS syntax outside the parser's native closure.
 (import (only-in :clan/poo/object .o .ref)
-        (only-in :tao3k/yuanxu/poo-clos/generic-syntax .defgeneric .defmethod)
+        (only-in :clan/poo/mop .defgeneric .defmethod)
         (only-in :std/vector/vector vector-map/index)
         (only-in ../compiler/lr production-rhs operand-actions)
         (only-in ./recognition make-recognition-fragment)
@@ -12,22 +12,22 @@
                  recognition-sequence-start)
         (only-in ./event-reduce event-children-field event-children-alias)
         (only-in ./event-program event-program-append))
-(export prepare-lr-reduction-plans reduce-lr-stack-plan reduce-lr-vector-plan
+(export lr-operand-semantics prepare-lr-reduction-plans reduce-lr-stack-plan reduce-lr-vector-plan
         reduce-lr-source-plan reduce-lr-event-plan source-operand-offsets
         LRSemanticBackend. RecognitionSemantics. EventSemantics.
         resolve-lr-semantic-backend select-lr-action-factory prepare-lr-operand-semantics
-        select-lr-action-factory$poo-clos-generic)
+        select-lr-action-factory$clos-generic)
 
 ;;; An empty marked operand is anchored at the next semantic input boundary,
 ;;; or the production's lookahead boundary when no later value has a start.
 ;;; Forward executors build this suffix index only upon encountering an empty
 ;;; marked operand; the reverse stack already has the following children.
-(def (source-operand-offsets width values offset start)
+(def (source-operand-offsets (width :- :fixnum) (items :- :list) (offset :- :fixnum) (start :- :procedure))
   (let (offsets (make-vector width))
-    (let fill ((index 0) (values values))
+    (let fill ((index 0) (rest items))
       (when (fx< index width)
-        (vector-set! offsets index (start (car values) #f))
-        (fill (fx+ index 1) (cdr values))))
+        (vector-set! offsets index (start (car rest) #f))
+        (fill (fx+ index 1) (cdr rest))))
     (let resolve ((index (fx- width 1)) (following offset))
       (when (fx>= index 0)
         (let (boundary (or (vector-ref offsets index) following))
@@ -38,9 +38,9 @@
 ;;; Canonical operands remain diagnostic data. Preparation stages the finite
 ;;; backend/action dispatch once; request calls receive their own offset and
 ;;; fragment constructor. An absent step is the identity operand.
-(def (event-field-kernel name)
+(def (event-field-kernel (name :- :symbol)) => :procedure
   (lambda (value offset _constructor) (event-children-field name value offset)))
-(def (event-alias-kernel name)
+(def (event-alias-kernel (name :- :symbol)) => :procedure
   (lambda (value offset _constructor) (event-children-alias name value offset)))
 
 ;;; Semantic families are native prototypes. Library extensions inherit and
@@ -68,17 +68,19 @@
               (backend (prototype EventSemantics.)) (kind (eql 'alias)))
   event-alias-kernel)
 
-(def (prepare-operand-actions field alias actions)
+(def (prepare-operand-actions (field :- :procedure) (alias :- :procedure) (actions :- :list))
   (and (pair? actions)
        (let* ((action (car actions))
-              (first ((case (car action) ((field) field) ((alias) alias)) (cadr action)))
+              (first (case (car action)
+                       ((field) (field (cadr action)))
+                       ((alias) (alias (cadr action)))))
               (remaining (prepare-operand-actions field alias (cdr actions))))
          (if remaining
            (lambda (value offset constructor)
              (remaining (first value offset constructor) offset constructor))
            first))))
 
-(def (prepare-reduction-plan field alias production)
+(def (prepare-reduction-plan (field :- :procedure) (alias :- :procedure) production)
   (let* ((operands (production-rhs production))
          (plan (make-vector (length operands))))
     (let loop ((operands operands) (index 0))
@@ -90,12 +92,12 @@
 ;;; This private native carrier is the result of object-method preparation,
 ;;; not a second dispatch cache. Its callables belong to one explicit selection.
 (defstruct lr-operand-semantics (field alias) final: #t)
-(def (prepare-lr-operand-semantics backend)
+(def (prepare-lr-operand-semantics backend) => lr-operand-semantics
   (let (selected (resolve-lr-semantic-backend backend))
     (make-lr-operand-semantics
       (select-lr-action-factory selected 'field)
       (select-lr-action-factory selected 'alias))))
-(def (prepare-lr-reduction-plans backend table)
+(def (prepare-lr-reduction-plans backend (table :- :vector))
   (let (selected (if (lr-operand-semantics? backend) backend
                     (prepare-lr-operand-semantics backend)))
     (vector-map/index
@@ -125,9 +127,9 @@
                            input)))
              (loop (fx- index 1) advance (recognition-sequence-append value children)))
            children))))))
-(def (reduce-lr-stack-plan actions stack offset)
+(def (reduce-lr-stack-plan (actions :- :vector) (stack :- :list) (offset :- :fixnum))
   (reduce-lr-cursor-plan actions offset (cursor stack (car cursor) (cdr cursor))))
-(def (reduce-lr-vector-plan actions storage top offset)
+(def (reduce-lr-vector-plan (actions :- :vector) (storage :- :vector) (top :- :fixnum) (offset :- :fixnum))
   (reduce-lr-cursor-plan actions offset
     (cursor top (vector-ref storage (fx- cursor 1)) (fx- cursor 1))))
 

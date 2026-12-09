@@ -2,7 +2,7 @@
 (import (only-in :clan/poo/object .o)
         ./source-boundary-types)
 (export make-source-block-boundary make-source-named-boundary make-source-boundary-parent)
-(def (admit predicate value)
+(def (admit (predicate : :procedure) value)
   (unless (predicate value) (error "invalid source boundary declaration" value))
   value)
 (def (make-source-block-boundary block-value heading-value)

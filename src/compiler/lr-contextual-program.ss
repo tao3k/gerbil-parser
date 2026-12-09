@@ -3,7 +3,7 @@
         (only-in ../runtime/parser-ir-data parser-ir-ref)
         (only-in ../runtime/identity sha256-text))
 (export compile-lr-contextual-program)
-(def (compile-lr-contextual-program parser-ir grammar-digest)
+(def (compile-lr-contextual-program (parser-ir : :list) (grammar-digest : :string))
   (make-contextual-parser-ir
    (list (cons 'dialect 'lr) (cons 'program parser-ir))
    (list (cons 'dialect 'lexical)

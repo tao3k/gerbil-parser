@@ -7,7 +7,8 @@
   (unless (and (string? value) (= (string-length value) 1)
                (< (char->integer (string-ref value 0)) 128))
     (error "event fold marker must be one ASCII byte" value))
-  (char->integer (string-ref value 0)))
+  (using ((value :- :string))
+    (char->integer (string-ref value 0))))
 
 (def current-fold-byte-set-cache (make-parameter #f))
 

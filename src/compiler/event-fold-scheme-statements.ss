@@ -6,7 +6,8 @@
                  current-fold-scheme-effect-only)
         (only-in ./event-fold-zero-state fold-zero-state-plan fold-ordinary-state-plan fold-consumer-state-body)
         (only-in ./event-fold-consumer-state fold-consumer-selector-body)
-        (only-in ./event-fold-ordinary-run fold-ordinary-run-plan)
+        (only-in ./event-fold-ordinary-run fold-ordinary-run-plan fold-last-match-plan)
+        (only-in ./event-fold-byte-set fold-byte-set-for)
         (only-in ./event-fold-scheme-runs fold-scheme-run-loop)
         (only-in ./event-fold-scheme-expressions
                  fold-scheme-offset fold-scheme-uint fold-scheme-predicate fold-scheme-condition)
@@ -17,18 +18,18 @@
 (export fold-scheme-statements fold-scheme-frame-statements fold-scheme-bindings fold-scheme-initial
         current-fold-scheme-counter fold-scheme-fresh-name)
 
-(def (fold-scheme-bindings initial)
+(def (fold-scheme-bindings (initial : :list))
   (let loop ((rest initial) (ordinal 0) (bindings '()))
     (if (null? rest) (reverse bindings)
       (loop (cdr rest) (+ ordinal 1)
             (cons (cons (caar rest) `(vector-ref slots ,ordinal)) bindings)))))
 
-(def (fold-scheme-initial initial)
+(def (fold-scheme-initial (initial : :list))
   `(vector ,@(map (lambda (entry)
                     (if (equal? (cadr entry) '(uint-stack)) ''() (cadr entry)))
                   initial)))
 
-(def (lvalue bindings name)
+(def (lvalue (bindings : :list) (name : :symbol))
   (let (entry (assq name bindings))
     (unless entry (error "unbound native fold transition slot" name))
     (cdr entry)))
@@ -41,7 +42,7 @@
 ;; only the total start-anchored horizontal scan, never state-dependent scans,
 ;; queries or scans across a nested frame. Lexical facts have no cache lookup,
 ;; allocation, invalidation table or request lifetime beyond their frame.
-(def (fold-scheme-frame-statements forms bindings indices helpers)
+(def (fold-scheme-frame-statements (forms : :list) (bindings : :list) (indices : :list) (helpers : :list))
   (let (plan (and (current-fold-scheme-tape-kinds)
                  (fold-line-negative-region forms)))
     (if plan
@@ -61,7 +62,7 @@
                      (cons (cons '%line-prefix-hit hit) facts) helpers))))
       (fold-scheme-frame-body forms bindings indices helpers))))
 
-(def (fold-scheme-frame-body forms bindings indices helpers)
+(def (fold-scheme-frame-body (forms : :list) (bindings : :list) (indices : :list) (helpers : :list))
   (def (count value)
     (cond ((equal? value '(line-skip-horizontal start)) 1)
           ((not (pair? value)) 0)
@@ -74,15 +75,15 @@
                    (cons (cons '%frame-horizontal horizontal) indices) helpers))))
     (fold-scheme-statements forms bindings indices helpers)))
 
-(def (fold-scheme-statements forms bindings indices helpers)
+(def (fold-scheme-statements (forms : :list) (bindings : :list) (indices : :list) (helpers : :list))
   (def (offset value) (fold-scheme-offset value bindings indices))
   (def (uint value) (fold-scheme-uint value bindings indices))
   (def (predicate value) (fold-scheme-predicate value bindings indices))
   (def (condition value) (fold-scheme-condition value bindings indices))
-  (def (body statements (locals bindings) (cursors indices))
+  (def (body (statements : :list) (locals bindings) (cursors indices))
     (if (null? statements) '((void))
       (fold-scheme-statements statements locals cursors helpers)))
-  (def (finishes count)
+  (def (finishes (count : :fixnum))
     (map (lambda (_) (fold-scheme-event 'finish)) (iota count)))
   (fold-scheme-share-statements
    (map
@@ -148,13 +149,27 @@
                          (list (fold-consumer-selector-body (fold-consumer-state-body (list-ref form 4))))) form))
                (cursor (fold-scheme-fresh-name 'cursor)) (limit (fold-scheme-fresh-name 'limit))
                (byte (fold-scheme-fresh-name 'byte))
+               (last-match (fold-last-match-plan (list-ref form 4) (cadr form)))
                (run (and (current-fold-scheme-tape-kinds)
                          (eq? (current-fold-scheme-idle-plan) 'ordinary-run)
                          (fold-ordinary-run-plan (list-ref form 4) (cadr form)))))
-          (if run
+          (cond
+           (last-match
+            (let (members (fold-byte-set-for (vector-ref last-match 1) form))
+              `(let ((from ,(offset (caddr form))) (,limit ,(offset (cadddr form))))
+                 (unless (<= start from ,limit end)
+                   (error "native fold iteration outside source line"))
+                 (let scan ((,cursor ,limit))
+                   (when (fx> ,cursor from)
+                     (if (fx= 1 (u8vector-ref ',members
+                                  (u8vector-ref source-bytes (fx- ,cursor 1))))
+                       ,(assign (lvalue bindings (vector-ref last-match 0)) cursor)
+                       (scan (fx- ,cursor 1))))))))
+           (run
             (parameterize ((current-fold-scheme-idle-plan #f))
               (fold-scheme-run-loop form run (offset (caddr form)) (offset (cadddr form))
-                                    cursor limit byte bindings indices body))
+                                    cursor limit byte bindings indices body)))
+           (else
           `(let ((from ,(offset (caddr form))) (,limit ,(offset (cadddr form))))
              (unless (<= start from ,limit end)
                (error "native fold iteration outside source line"))
@@ -184,7 +199,7 @@
                                    (cons (cons '%shared-content-end limit) indices)
                                    indices)))))))))
                     (body (list-ref form 4) bindings (cons (cons (cadr form) cursor) indices)))
-                 (iterate (+ ,cursor 1))))))))
+                 (iterate (+ ,cursor 1)))))))))
        ((with-source-bounds)
         `(let ((from ,(offset (cadr form))) (until ,(offset (caddr form))))
            (fold-source-frame-boundaries! source-bytes from until)
@@ -196,10 +211,11 @@
        ((call-source-helper)
         (let (helper (assq (cadr form) helpers))
           (unless helper (error "unknown native fold helper" form))
-          `(set! events
-              (,(cdr helper) source-bytes ,(offset (caddr form)) ,(offset (cadddr form))
-                            events ,@(map uint (if (= (length form) 5)
-                                               (list-ref form 4) '()))))))
+          (let (call
+                `(,(cdr helper) source-bytes ,(offset (caddr form)) ,(offset (cadddr form))
+                                events ,@(map uint (if (= (length form) 5)
+                                                   (list-ref form 4) '()))))
+            (if (current-fold-scheme-effect-only) call `(set! events ,call)))))
        ((scan-list-marker)
         `(let (marker (scan-event-list-marker-bytes source-bytes start end
                           ',(string->utf8 (cadr form)) ,(caddr form) ,(cadddr form)))

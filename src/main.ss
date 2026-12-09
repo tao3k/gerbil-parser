@@ -8,7 +8,6 @@
                  gparse-build gparse-check gparse-inspect gparse-test))
 (export main)
 
-;; : (-> String ... Void)
 (def (main . args)
   (def build-command
     (command 'build help: "emit the canonical reference Parser IR"))
@@ -27,8 +26,7 @@
     check-command
     test-command))
 
-;; : (-> Symbol HashTable Void)
-(def (gparse-main command-name options)
+(def (gparse-main (command-name : :symbol) (options :~ hash-table?))
   (let-hash options
     (exit
      (case command-name

@@ -22,7 +22,7 @@
         (only-in :std/misc/ports read-all-as-u8vector)
         (only-in ../runtime/embedded-image pack-language-artifact-image)
         (only-in :std/encoding/zlib compress uncompress))
-(export expand-language-grammar-syntax expand-language-declaration-syntax
+(export language-declaration compiled-language-declaration admitted-language-declaration language-declaration-bindings expand-language-grammar-syntax expand-language-declaration-syntax
         expand-admitted-language-declaration-syntax
         make-language-declaration make-admitted-language-declaration
         compile-admitted-language-declaration
@@ -39,27 +39,25 @@
         compile-language-declaration-artifacts/output-dirs
         encode-compiled-language-artifact)
 
-;; : (-> Datum String)
 (def (serialize value)
   (call-with-output-string (lambda (port) (write value port))))
 
 ;; Artifact identity, compression, and immutable verification share these
 ;; owned bytes. Text cache receipts retain their character-port writer.
-;; : (-> Datum U8Vector)
 (def (serialize-artifact-bytes value)
   (call-with-output-u8vector '(char-encoding: UTF-8 eol-encoding: lf)
     (lambda (port) (write value port))))
 
-;; : (forall (a) (-> String a (-> InputPort a) Boolean))
-(def (content-matches? path expected read-content)
-  (and (file-exists? path)
-       (with-exception-catcher
-        (lambda (_) #f)
-        (lambda ()
-          (equal? expected
-                  (call-with-input-file path read-content))))))
+(def (content-matches? (path : :string) expected (read-content : :procedure)) => :boolean
+  (if (and (file-exists? path)
+           (with-exception-catcher
+            (lambda (_) #f)
+            (lambda ()
+              (equal? expected
+                      (call-with-input-file path read-content)))))
+    #t #f))
 
-(def (materialized-content-matches? path bytes)
+(def (materialized-content-matches? (path : :string) (bytes : :u8vector)) => :boolean
   (content-matches?
    path bytes
    (lambda (port)
@@ -67,8 +65,9 @@
 
 ;; Both sidecars and cache receipts are immutable. A competing writer is
 ;; accepted only after its complete content has been independently verified.
-(def (publish-immutable-content! path expected matches? write-content!
-                                 conflict-message temporary-message)
+(def (publish-immutable-content! (path : :string) expected (matches? : :procedure)
+                                 (write-content! : :procedure)
+                                 (conflict-message : :string) (temporary-message : :string))
   (if (file-exists? path)
     (unless (matches? path expected)
       (error conflict-message path))
@@ -91,8 +90,7 @@
                (error temporary-message temporary))
              (rename-file temporary path #f))))))))
 
-;; : (-> String U8Vector U8Vector Void)
-(def (publish-materialized-content! path compressed bytes)
+(def (publish-materialized-content! (path : :string) (compressed : :u8vector) (bytes : :u8vector))
   (publish-immutable-content!
    path bytes materialized-content-matches?
    (lambda (port)
@@ -100,9 +98,7 @@
    "compiled language artifact target contains different bytes"
    "compiled language artifact temporary write is invalid"))
 
-;; : (forall (a) (-> a [String] [String]))
-;; : (-> Datum List List)
-(def (materialize-compiled-language-artifact/output-dirs value output-dirs)
+(def (materialize-compiled-language-artifact/output-dirs value (output-dirs : :list))
   (let* ((bytes (serialize-artifact-bytes value))
          (digest (sha256-bytes bytes))
          (relative-path
@@ -130,34 +126,32 @@
          missing)))
     (list relative-path digest)))
 
-;; : (-> String String Boolean)
-(def (text-content-matches? path serialized)
+(def (text-content-matches? (path : :string) (serialized : :string)) => :boolean
   (content-matches?
    path serialized
    (lambda (port) (read-line port #f))))
 
-;; : (-> String String Void)
-(def (publish-text-content! path serialized)
+(def (publish-text-content! (path : :string) (serialized : :string))
   (publish-immutable-content!
    path serialized text-content-matches?
    (lambda (port) (display serialized port))
    "compiled language cache receipt contains different bytes"
    "compiled language cache temporary write is invalid"))
 
-;; : (-> String String)
-(def (parser-cache-relative-path key)
+(def (parser-cache-relative-path (key : :string))
   (string-append "gerbil-parser/compiled-language-parser-cache/"
                  (sha256-identity-filename key) ".scm"))
 
-(def (cache-receipt-field receipt field)
+(def (cache-receipt-field (receipt : :list) (field : :symbol))
   (let (row (assq field receipt))
     (and row (cdr row))))
 
 ;; A receipt must contain exactly one datum with the expected identity and
 ;; all fields needed by its caller. Cache kinds differ only in their schema
 ;; and required locator fields.
-(def (read-cache-receipt relative-path output-dirs schema key required-fields
-                         invalid-message (generator #f))
+(def (read-cache-receipt (relative-path : :string) (output-dirs : :list) (schema : :string)
+                         (key : :string) (required-fields : :list)
+                         (invalid-message : :string) (generator #f))
   (let (path (find file-exists?
                    (map (lambda (root) (path-expand relative-path root))
                         output-dirs)))
@@ -178,15 +172,13 @@
                 (error invalid-message path receipt))
               receipt))))))
 
-;; : (-> String List (Maybe List))
-(def (read-parser-cache-receipt key output-dirs)
+(def (read-parser-cache-receipt (key : :string) (output-dirs : :list))
   (read-cache-receipt
    (parser-cache-relative-path key) output-dirs
    +parser-artifact-cache-schema+ key '(artifact generator)
    "invalid compiled language parser cache receipt" (compiler-generator-metadata 'parser)))
 
-;; : (-> Alist Alist)
-(def (parser-artifact-with-materialization value)
+(def (parser-artifact-with-materialization (value : :pair))
   (if (assq 'materialization value)
     value
     (cons (car value)
@@ -195,8 +187,7 @@
 ;;; Expensive LR generation is keyed before it runs. A fresh expander import
 ;;; validates and loads the immutable sidecar instead of rebuilding the same
 ;;; automaton during std/make's dependency-planning phase.
-;; : (-> Datum (-> Datum) [String] (values Datum List Symbol))
-(def (compile-language-parser-artifact/output-dirs grammar compile output-dirs)
+(def (compile-language-parser-artifact/output-dirs (grammar : :list) (compile : :procedure) (output-dirs : :list))
   (let* ((key
           (sha256-text
            (serialize
@@ -210,10 +201,12 @@
          locator
          'hit))
       (begin
-        (display "... generate parser artifact ")
-        (displayln (let (row (assq 'grammar grammar))
-                     (if row (cdr row) key)))
-        (force-output)
+        (let ((port (current-error-port))
+              (row (assq 'grammar grammar)))
+          (display "... generate parser artifact " port)
+          (display (if row (cdr row) key) port)
+          (newline port)
+          (force-output port))
         (let* ((value (parser-artifact-with-materialization (compile)))
                (locator
                 (materialize-compiled-language-artifact/output-dirs
@@ -233,7 +226,6 @@
            output-dirs)
           (values value locator 'miss))))))
 
-;; : (-> [String])
 (def (current-artifact-output-dirs)
   (let* ((compile-output-dir (current-compile-output-dir))
          (canonical-output-dir (path-expand "lib" (gerbil-path)))
@@ -250,8 +242,7 @@
 ;;; The sidecar remains the build cache; only its compressed bytes cross into
 ;;; the runtime module, so the uncompressed Grammar/LR datum is never emitted
 ;;; as per-character generated C.
-;; : (-> List U64Vector)
-(def (encode-compiled-language-artifact locator)
+(def (encode-compiled-language-artifact (locator : :pair))
   (let* ((relative-path (car locator))
          (path
           (or (find file-exists?
@@ -262,18 +253,15 @@
     (pack-language-artifact-image
      (call-with-input-file path read-all-as-u8vector))))
 
-;; : (-> Datum (-> Datum) (values Datum List Symbol))
-(def (compile-language-parser-artifact grammar compile)
+(def (compile-language-parser-artifact (grammar : :list) (compile : :procedure))
   (compile-language-parser-artifact/output-dirs
    grammar compile (current-artifact-output-dirs)))
 
-;; : (-> String String)
-(def (declaration-cache-relative-path key)
+(def (declaration-cache-relative-path (key : :string))
   (string-append "gerbil-parser/compiled-language-declaration-cache/"
                  (sha256-identity-filename key) ".scm"))
 
-;; : (-> String List (Maybe List))
-(def (read-declaration-cache-receipt key output-dirs)
+(def (read-declaration-cache-receipt (key : :string) (output-dirs : :list))
   (read-cache-receipt
    (declaration-cache-relative-path key) output-dirs
    +language-declaration-cache-schema+ key '(grammar bound parser generator)
@@ -282,10 +270,9 @@
 ;;; Caches the complete declaration projection, not just the final parser IR.
 ;;; On a hit expansion receives receipt-bound content-addressed locators and avoids
 ;;; rebinding, serializing, compressing, or loading large derived datums.
-;; : (-> Datum Datum (-> Datum) (-> Datum) [String]
-;;        (values List List List Symbol))
 (def (compile-language-declaration-artifacts/output-dirs
-      declaration-identity grammar compile-bound compile-parser output-dirs)
+      declaration-identity (grammar : :list) (compile-bound : :procedure)
+      (compile-parser : :procedure) (output-dirs : :list))
   (let* ((key
           (sha256-text
            (serialize
@@ -326,26 +313,23 @@
          output-dirs)
         (values grammar-locator bound-locator parser-locator 'miss)))))
 
-;; : (-> Datum Datum (-> Datum) (-> Datum) (values List List List Symbol))
-(def (compile-language-declaration-artifacts declaration-identity grammar
-                                             compile-bound compile-parser)
+(def (compile-language-declaration-artifacts declaration-identity (grammar : :list)
+                                             (compile-bound : :procedure) (compile-parser : :procedure))
   (compile-language-declaration-artifacts/output-dirs
    declaration-identity grammar compile-bound compile-parser
    (current-artifact-output-dirs)))
 
 ;;; Persisting the compressed payload outside the generated module prevents
 ;;; Gambit from expanding large immutable IR into per-character C initializers.
-;; : (forall (a) (-> a [String]))
-;; : (-> Datum List)
 (def (materialize-compiled-language-artifact value)
   (materialize-compiled-language-artifact/output-dirs
    value (current-artifact-output-dirs)))
 
 ;;; Validate a published ABI projection over already inferred concise syntax.
 ;;; Unused token kinds require an explicit reservation rather than lexer remaps.
-(def (project-language-catalog inferred-kinds inferred-terminals catalog)
-  (def (require condition message) (unless condition (error message)))
-  (def (unique rows) (delete-duplicates/hash rows))
+(def (project-language-catalog (inferred-kinds : :list) (inferred-terminals : :list) catalog)
+  (def (require condition (message : :string)) (unless condition (error message)))
+  (def (unique (rows : :list)) (delete-duplicates/hash rows))
   (if (not catalog)
     (values inferred-kinds inferred-terminals)
     (begin
@@ -395,13 +379,13 @@
 ;;; This record exists only during expansion. Sections hold syntax lists until
 ;;; canonical admission; runtime descriptors receive immutable artifacts only.
 (defstruct language-declaration
-  (syntax prefix identities sections conflict-policy case-insensitive? lineage source-map))
+  (syntax prefix identities sections conflict-policy case-insensitive? lineage source-map) final: #t)
 
 ;;; One result ties runtime emission to the grammar and all published products.
 (defstruct compiled-language-declaration
-  (grammar grammar-locator bound-locator parser-locator program-locator))
+  (grammar grammar-locator bound-locator parser-locator program-locator) final: #t)
 
-(def (read-language-declaration-syntax stx)
+(def (read-language-declaration-syntax stx) => language-declaration
   ;; Admit exactly the six existing low-level clause shapes, then normalize
   ;; defaults once. This avoids recursive macro replay and duplicate assembly.
   (def (reject) (raise-syntax-error #f "invalid language grammar declaration" stx))
@@ -422,8 +406,8 @@
                    (recoveries source-ownership lineage flow)
                    (recoveries conflicts case-insensitive flow) (recoveries flow)))) (reject))
   (def rows (map cons names clauses))
-  (def (section name) (stx-cdr (cdr (assq name rows))))
-  (def (scalar name default)
+  (def (section (name : :symbol)) (stx-cdr (cdr (assq name rows))))
+  (def (scalar (name : :symbol) default)
     (let (entry (assq name rows))
       (if entry
         (let (values (syntax->list (stx-cdr (cdr entry))))
@@ -442,29 +426,31 @@
    (syntax->datum (scalar 'case-insensitive #f))
    lineage (syntax->datum (scalar 'source-ownership '()))))
 
-(def (expand-language-grammar-syntax stx compile-parser bind-grammar-ir
+(def (expand-language-grammar-syntax stx (compile-parser : :procedure) (bind-grammar-ir : :procedure)
                                      assembly-binding descriptor-binding begin-binding define-binding)
   (expand-language-declaration-syntax
    (read-language-declaration-syntax stx) compile-parser bind-grammar-ir
    assembly-binding descriptor-binding begin-binding define-binding))
 
 ;;; Admission retains contextual facts together with the exact canonical grammar.
-(defstruct admitted-language-declaration (grammar origin lineage source-map))
-(defstruct language-declaration-bindings (grammar bound parser machine language))
+(defstruct admitted-language-declaration (grammar origin lineage source-map) final: #t)
+(defstruct language-declaration-bindings (grammar bound parser machine language) final: #t)
 
-(def (derive-language-declaration-bindings declaration)
+(def (derive-language-declaration-bindings (declaration : language-declaration))
+  => language-declaration-bindings
   (def prefix (language-declaration-prefix declaration))
-  (def (binding suffix)
+  (def (binding (suffix : :string))
     (datum->syntax prefix (string->symbol (string-append (symbol->string (syntax->datum prefix)) suffix))))
   (make-language-declaration-bindings
    (binding "-grammar") (binding "-bound-grammar-ir") (binding "-parser-ir")
    (binding "-parser") (binding (if (every (lambda (value) (syntax->datum value)) (language-declaration-identities declaration)) "-language-grammar" "-syntax"))))
 
 ;;; Construction and syntax admission do not publish artifacts.
-(def (admit-language-declaration declaration grammar-name)
+(def (admit-language-declaration (declaration : language-declaration) grammar-name)
+  => admitted-language-declaration
   (def stx (language-declaration-syntax declaration))
   (def lineage (language-declaration-lineage declaration))
-  (def (section name) (cdr (assq name (language-declaration-sections declaration))))
+  (def (section (name : :symbol)) (cdr (assq name (language-declaration-sections declaration))))
   (def origin
     (let (source (stx-source stx))
       (if source (call-with-output-string (lambda (port) (display source port))) "<unknown>")))
@@ -514,7 +500,7 @@
                 (lambda (port) (display source port)))
                origin))
        (cons 'generated? #f))))
-  (def (section-sources namespace rows)
+  (def (section-sources (namespace : :symbol) rows)
     (cons
      namespace
      (stx-map
@@ -577,7 +563,7 @@
 ;;; The common LR product is admitted during expansion, using the existing
 ;;; immutable artifact publisher. A cache hit returns its locator without
 ;;; loading, copying, validating or hashing the backend instruction datum.
-(def (compile-lr-program-artifact parser-locator output-dirs)
+(def (compile-lr-program-artifact (parser-locator : :pair) (output-dirs : :list))
   (let* ((schema +lr-program-cache-schema+)
          (key (sha256-text (serialize (list schema parser-locator))))
          (relative-path (string-append "gerbil-parser/compiled-language-program-cache/"
@@ -597,7 +583,8 @@
                       (publish-text-content! path serialized))) output-dirs)
         locator))))
 
-(def (validate-declaration-parser-admission grammar parser-locator source-map output-dirs)
+(def (validate-declaration-parser-admission (grammar : :list) (parser-locator : :pair)
+                                            (source-map : :list) (output-dirs : :list))
   ;; A complete declaration cache can skip compiler invocation. Recheck the
   ;; current admission against its canonical nullable facts before publication;
   ;; this needs no lowering, fixed point or LR state reconstruction.
@@ -612,23 +599,29 @@
 ;;; Publication consumes one admitted value; cache and compiler authority stay here.
 (def (compile-admitted-language-declaration admitted compile-parser bind-grammar-ir
                                            output-dirs: (output-dirs (current-artifact-output-dirs)))
-  (def grammar (admitted-language-declaration-grammar admitted))
-  (def origin (admitted-language-declaration-origin admitted))
-  (def lineage (admitted-language-declaration-lineage admitted))
-  (def source-map (admitted-language-declaration-source-map admitted))
-  (let-values (((grammar-locator bound-locator parser-locator _status)
-                (compile-language-declaration-artifacts/output-dirs
-                 (list origin lineage source-map) grammar
-                 (lambda () (bind-grammar-ir grammar origin lineage source-map))
-                 (lambda () (parameterize ((current-grammar-source-map source-map))
-                              (compile-parser grammar))) output-dirs)))
-    (validate-declaration-parser-admission grammar parser-locator source-map output-dirs)
-    (make-compiled-language-declaration
-     grammar grammar-locator bound-locator parser-locator
-     (compile-lr-program-artifact parser-locator output-dirs))))
+  (using ((admitted : admitted-language-declaration)
+          (compile-parser : :procedure)
+          (bind-grammar-ir : :procedure)
+          (output-dirs : :list))
+    (def grammar (admitted-language-declaration-grammar admitted))
+    (def origin (admitted-language-declaration-origin admitted))
+    (def lineage (admitted-language-declaration-lineage admitted))
+    (def source-map (admitted-language-declaration-source-map admitted))
+    (let-values (((grammar-locator bound-locator parser-locator _status)
+                  (compile-language-declaration-artifacts/output-dirs
+                   (list origin lineage source-map) grammar
+                   (lambda () (bind-grammar-ir grammar origin lineage source-map))
+                   (lambda () (parameterize ((current-grammar-source-map source-map))
+                                (compile-parser grammar))) output-dirs)))
+      (validate-declaration-parser-admission grammar parser-locator source-map output-dirs)
+      (make-compiled-language-declaration
+       grammar grammar-locator bound-locator parser-locator
+       (compile-lr-program-artifact parser-locator output-dirs)))))
 
 ;;; Emission reads admitted products and hygienic bindings, with no compiler calls.
-(def (emit-compiled-language-declaration declaration compiled bindings
+(def (emit-compiled-language-declaration (declaration : language-declaration)
+                                         (compiled : compiled-language-declaration)
+                                         (bindings : language-declaration-bindings)
                                          assembly-binding descriptor-binding begin-binding define-binding)
   (def prefix (language-declaration-prefix declaration))
   (def identities (language-declaration-identities declaration))
@@ -646,7 +639,7 @@
   (def program-payload (encode-compiled-language-artifact program-encoded))
   ;; Runtime assembly receives sections from the same canonical grammar that
   ;; was bound, compiled and published, rather than replaying author sections.
-  (def (emission-section name)
+  (def (emission-section (name : :symbol))
     (let (rows (cdr (assq name admitted-grammar)))
       (cons name (syntax->list
                   (datum->syntax prefix
@@ -665,7 +658,8 @@
                    identities (list grammar-binding ir-binding machine-binding #f))))))
 
 ;;; Native and imported author surfaces share canonical admission and publication.
-(def (expand-language-declaration-syntax declaration compile-parser bind-grammar-ir
+(def (expand-language-declaration-syntax (declaration : language-declaration)
+                                         (compile-parser : :procedure) (bind-grammar-ir : :procedure)
                                          assembly-binding descriptor-binding begin-binding define-binding)
   (def bindings (derive-language-declaration-bindings declaration))
   (def admitted
@@ -676,15 +670,19 @@
 
 ;;; POO normalization already produced canonical IR and effective context. This
 ;;; internal entry never reconstructs sections or invokes declaration admission.
-(def (expand-admitted-language-declaration-syntax declaration admitted compile-parser bind-grammar-ir
+(def (expand-admitted-language-declaration-syntax (declaration : language-declaration)
+                                                  (admitted : admitted-language-declaration)
+                                                  (compile-parser : :procedure) (bind-grammar-ir : :procedure)
                                                   assembly-binding descriptor-binding begin-binding define-binding)
   (expand-admitted-language-declaration/bindings
    declaration admitted (derive-language-declaration-bindings declaration)
    compile-parser bind-grammar-ir
    assembly-binding descriptor-binding begin-binding define-binding))
 
-(def (expand-admitted-language-declaration/bindings declaration admitted bindings
-                                                   compile-parser bind-grammar-ir
+(def (expand-admitted-language-declaration/bindings (declaration : language-declaration)
+                                                   (admitted : admitted-language-declaration)
+                                                   (bindings : language-declaration-bindings)
+                                                   (compile-parser : :procedure) (bind-grammar-ir : :procedure)
                                                    assembly-binding descriptor-binding begin-binding define-binding)
   (def compiled (compile-admitted-language-declaration admitted compile-parser bind-grammar-ir))
   (emit-compiled-language-declaration

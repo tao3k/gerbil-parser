@@ -12,8 +12,7 @@
         parser-ir-canonical)
 
 ;; Derive aliased roots from the entry rule; raw contracts retain catalog roots.
-;; : (-> List List Symbol Symbol)
-(def (require-root syntax-kinds rules root-rule)
+(def (require-root (syntax-kinds : :list) (rules : :list) (root-rule : :symbol))
   (when (null? syntax-kinds) (error "parser grammar requires a root syntax kind"))
   (let* ((expression (cadr (assq root-rule rules)))
          (kind (if (and (pair? expression) (eq? (car expression) 'alias))
@@ -23,17 +22,17 @@
       (error "parser entrypoint must publish a declared node root" root-rule kind))
     kind))
 
-(def (row-names rows)
+(def (row-names (rows : :list))
   (map car rows))
 
-(def (require-known names known owner)
+(def (require-known (names : :list) (known : :list) (owner : :symbol))
   (for-each
    (lambda (name)
      (unless (memq name known)
        (error "unresolved grammar identity" owner name)))
    names))
 
-(def (validate-terminals terminals syntax-kinds)
+(def (validate-terminals (terminals : :list) (syntax-kinds : :list))
   (for-each
    (lambda (terminal)
      (let* ((kind (cadr terminal))
@@ -46,7 +45,7 @@
                 (car terminal) kind))))
    terminals))
 
-(def (validate-lexical-rules lexical-rules terminals)
+(def (validate-lexical-rules (lexical-rules : :list) (terminals : :list))
   (let ((lexical-names (row-names lexical-rules))
         (terminal-names (row-names terminals)))
     (require-known lexical-names terminal-names 'lexical-rules)
@@ -57,7 +56,7 @@
          (error "invalid normalized lexical expression" (car row) (cadr row))))
      lexical-rules)))
 
-(def (validate-rules rules terminals)
+(def (validate-rules (rules : :list) (terminals : :list))
   (when (null? rules)
     (error "parser grammar requires at least one production"))
   (let ((rule-names (row-names rules))
@@ -77,84 +76,76 @@
           (car row))))
      rules)))
 
-;; validate-extras
-;; : (-> List List Void)
-(def (validate-extras extras terminals)
+(def (validate-extras (extras : :list) (terminals : :list))
   (require-known (row-names extras) (row-names terminals) 'extras))
 
-;; flow-connected?
-;; : (-> List Boolean)
-(def (flow-connected? flow)
-  (and (pair? flow)
-       (equal? (car flow) '(source lexical))
-       (equal? (cadr (car (reverse flow))) 'cst)
-       (or (null? (cdr flow))
-           (andmap (lambda (edge next-edge)
-                     (equal? (cadr edge) (car next-edge)))
-                   flow
-                   (cdr flow)))))
+(def (flow-connected? flow) => :boolean
+  (if (and (pair? flow)
+           (equal? (car flow) '(source lexical))
+           (equal? (cadr (car (reverse flow))) 'cst)
+           (or (null? (cdr flow))
+               (andmap (lambda (edge next-edge)
+                         (equal? (cadr edge) (car next-edge)))
+                       flow
+                       (cdr flow))))
+    #t #f))
 
-;; require-entrypoint
-;; : (-> List List Symbol)
-(def (require-entrypoint entrypoints rules)
+(def (require-entrypoint (entrypoints : :list) (rules : :list))
   (when (null? entrypoints)
     (error "parser grammar requires an entrypoint"))
   (let (root-rule (caar entrypoints))
     (require-known (list root-rule) (row-names rules) 'entrypoint)
     root-rule))
 
-;; compile-parser
-;; : (-> Alist Alist)
 (def (compile-parser grammar (construction 'lalr))
   (unless (and (list? grammar)
                (equal? (let (row (assq 'schema grammar))
                          (and row (cdr row)))
                        +grammar-ir-schema+))
     (error "compile-parser requires canonical Grammar IR v1" grammar))
-  (let* ((grammar-ir grammar)
-         (syntax-kinds (parser-ir-ref grammar-ir 'syntax-kinds))
-         (terminals (parser-ir-ref grammar-ir 'terminals))
-         (lexical-rules (parser-ir-ref grammar-ir 'lexical-rules))
-         (rules (parser-ir-ref grammar-ir 'rules))
-         (extras (parser-ir-ref grammar-ir 'extras))
-         (entrypoints (parser-ir-ref grammar-ir 'parser-entrypoints))
-         (flow (parser-ir-ref grammar-ir 'flow))
-         (conflict-policy
-          (or (parser-ir-ref grammar-ir 'conflict-policy) 'reject))
-         (case-insensitive?
-          (if (parser-ir-ref grammar-ir 'case-insensitive?) #t #f)))
-    (validate-terminals terminals syntax-kinds)
-    (validate-lexical-rules lexical-rules terminals)
-    (validate-rules rules terminals)
-    (validate-extras extras terminals)
-    (unless (flow-connected? flow)
-      (error "parser flow must connect source through lexical to cst"))
-    (list
-     (cons 'schema "gerbil-parser.parser-ir.v1")
-     (cons 'grammar (parser-ir-ref grammar-ir 'grammar))
-     (cons 'compositionDigest
-           (parser-ir-ref grammar-ir 'compositionDigest))
-     (cons 'root-kind (require-root syntax-kinds rules (require-entrypoint entrypoints rules)))
-     (cons 'root-rule (require-entrypoint entrypoints rules))
-     (cons 'lr-spec
-           (compile-lr-spec rules (require-entrypoint entrypoints rules)
-                            conflict-policy case-insensitive? construction))
-     (cons 'conflict-policy conflict-policy)
-     (cons 'case-insensitive? case-insensitive?)
-     (cons 'syntax-kinds syntax-kinds)
-     (cons 'terminals terminals)
-     (cons 'lexical-rules lexical-rules)
-     (cons 'rules rules)
-     (cons 'extras extras)
-     (cons 'keywords (parser-ir-ref grammar-ir 'keywords))
-     (cons 'parser-entrypoints entrypoints)
-     (cons 'recoveries (parser-ir-ref grammar-ir 'recoveries))
-     (cons 'flow flow))))
+  (using ((grammar :- :list) (construction : :symbol))
+    (let* ((grammar-ir grammar)
+           (syntax-kinds (parser-ir-ref grammar-ir 'syntax-kinds))
+           (terminals (parser-ir-ref grammar-ir 'terminals))
+           (lexical-rules (parser-ir-ref grammar-ir 'lexical-rules))
+           (rules (parser-ir-ref grammar-ir 'rules))
+           (extras (parser-ir-ref grammar-ir 'extras))
+           (entrypoints (parser-ir-ref grammar-ir 'parser-entrypoints))
+           (flow (parser-ir-ref grammar-ir 'flow))
+           (conflict-policy
+            (or (parser-ir-ref grammar-ir 'conflict-policy) 'reject))
+           (case-insensitive?
+            (if (parser-ir-ref grammar-ir 'case-insensitive?) #t #f)))
+      (validate-terminals terminals syntax-kinds)
+      (validate-lexical-rules lexical-rules terminals)
+      (validate-rules rules terminals)
+      (validate-extras extras terminals)
+      (unless (flow-connected? flow)
+        (error "parser flow must connect source through lexical to cst"))
+      (list
+       (cons 'schema "gerbil-parser.parser-ir.v1")
+       (cons 'grammar (parser-ir-ref grammar-ir 'grammar))
+       (cons 'compositionDigest
+             (parser-ir-ref grammar-ir 'compositionDigest))
+       (cons 'root-kind (require-root syntax-kinds rules (require-entrypoint entrypoints rules)))
+       (cons 'root-rule (require-entrypoint entrypoints rules))
+       (cons 'lr-spec
+             (compile-lr-spec rules (require-entrypoint entrypoints rules)
+                              conflict-policy case-insensitive? construction))
+       (cons 'conflict-policy conflict-policy)
+       (cons 'case-insensitive? case-insensitive?)
+       (cons 'syntax-kinds syntax-kinds)
+       (cons 'terminals terminals)
+       (cons 'lexical-rules lexical-rules)
+       (cons 'rules rules)
+       (cons 'extras extras)
+       (cons 'keywords (parser-ir-ref grammar-ir 'keywords))
+       (cons 'parser-entrypoints entrypoints)
+       (cons 'recoveries (parser-ir-ref grammar-ir 'recoveries))
+       (cons 'flow flow)))))
 
-;; parser-ir-ref
-;; : (-> Alist Symbol Datum)
 (def parser-ir-ref irdata-parser-ir-ref)
 
-(def (parser-ir-canonical ir)
+(def (parser-ir-canonical (ir : :list))
   (call-with-output-string
    (lambda (port) (write ir port))))

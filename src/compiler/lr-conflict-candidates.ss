@@ -24,7 +24,8 @@
 ;; FIRST(tail) bits travel once when a production first becomes reachable;
 ;; nullable tails propagate only newly discovered follow bits after that.
 ;; This is independent of canonical LR(1) state construction.
-(def (forward-reachable-follow-masks productions table first nullable)
+(def (forward-reachable-follow-masks (productions : :list) (table : :vector)
+                                     (first : :table) (nullable : :table))
   (let-values (((terminal-values terminal-index)
                 (production-terminal-catalog productions)))
     (let* ((count (vector-length table))
@@ -99,8 +100,9 @@
 ;; production n is n+1. This avoids allocating a production-sized integer
 ;; bitset for every completed item. Precedence and GLR do not erase this
 ;; evidence: it is intended for partition construction, not parser execution.
-(def (raw-conflict-cells states state-count lookaheads offsets
-                         terminal-values layout core-symbols)
+(def (raw-conflict-cells (states : :vector) (state-count : :fixnum) (lookaheads : :vector)
+                         (offsets : :vector) (terminal-values : :vector) layout
+                         (core-symbols : :vector))
   (let ((conflicts (make-vector state-count 0))
         (terminal-count (vector-length terminal-values))
         (terminal-index (make-table test: equal?)))
@@ -113,7 +115,7 @@
         (let ((actions (make-vector terminal-count #f))
               (node (vector-ref offsets state))
               (mask 0))
-          (def (record-action! terminal action)
+          (def (record-action! (terminal : :fixnum) (action : :fixnum))
             (let (prior (vector-ref actions terminal))
               (cond
                ((not prior) (vector-set! actions terminal action))
@@ -147,7 +149,8 @@
 ;; A raw overlap here is a *candidate* for follow-string partitioning. LALR
 ;; propagation unions contexts, so its overlap can be spurious; conversely it
 ;; contains every canonical LR(1) conflict after projection to an LR(0) state.
-(def (lr0-conflict-candidates productions table first nullable)
+(def (lr0-conflict-candidates (productions : :list) (table : :vector)
+                              (first : :table) (nullable : :table))
   (let-values (((states state-count lookaheads offsets transitions
                         terminal-values layout core-symbols
                         state-visits item-visits)
@@ -161,8 +164,9 @@
 ;; each valid dotted core contains (compatibility-mask . follow-mask) blocks.
 ;; This is only the seed: backward and forward edge refinements still follow.
 (def (initial-backward-follow-partitions/from-lr0
-      productions table first nullable states count terminals candidates
-      lookaheads offsets)
+      (productions : :list) (table : :vector) (first : :table) (nullable : :table)
+      (states : :vector) (count : :fixnum) (terminals : :vector) (candidates : :vector)
+      (lookaheads : :vector) (offsets : :vector))
     (let-values (((follows follow-terminals)
                   (forward-reachable-follow-masks
                    productions table first nullable)))
@@ -263,7 +267,8 @@
               (production-loop (+ id 1))))
           (values partitions candidates terminals)))))
 
-(def (initial-backward-follow-partitions productions table first nullable)
+(def (initial-backward-follow-partitions (productions : :list) (table : :vector)
+                                        (first : :table) (nullable : :table))
   (let-values (((states count lookaheads offsets transitions terminals
                         layout core-symbols state-visits item-visits)
                 (build-states-via-lr0 productions table first nullable)))

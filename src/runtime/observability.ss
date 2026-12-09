@@ -4,7 +4,7 @@
 (import (only-in :tao3k/yuanxu/observability/debug call-with-yuanxu-debug-trace))
 (export call-with-parser-observed-phase)
 
-(def (call-with-parser-observed-phase/procedure policy phase thunk)
+(def (call-with-parser-observed-phase/procedure policy (phase : :symbol) (thunk : :procedure))
   (if policy
     (call-with-yuanxu-debug-trace policy phase thunk '() emit?: #t)
     (thunk)))

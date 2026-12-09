@@ -15,8 +15,9 @@
 ;; One bit names each raw parser action. Shift destinations are tested by the
 ;; transition-congruence pass; states with the same LR(0) core have identical
 ;; shift terminals and precedence-bearing shift productions.
-(def (raw-action-masks states lookaheads offsets state-count terminal-values
-                       terminal-index layout core-symbols)
+(def (raw-action-masks (states : :vector) (lookaheads : :vector) (offsets : :vector)
+                       (state-count : :fixnum) (terminal-values : :vector)
+                       (terminal-index : :table) layout (core-symbols : :vector))
   (let (result (make-vector state-count #f))
     (let state-loop ((state 0))
       (when (< state state-count)
@@ -50,40 +51,44 @@
         (state-loop (+ state 1))))
     result))
 
-(def (single-action? mask)
-  (zero? (bitwise-and mask (- mask 1))))
+(def (single-action? mask) => :boolean
+  (if (zero? (bitwise-and mask (- mask 1))) #t #f))
 
 ;; A merged cell with multiple actions must be an action set that one of its
 ;; canonical members already had. Thus packing introduces no new conflict.
-(def (safe-to-add? members union-actions candidate action-masks terminal-count)
-  (let terminal-loop ((terminal 0))
-    (if (= terminal terminal-count)
-      #t
-      (let* ((candidate-action
-              (vector-ref (vector-ref action-masks candidate) terminal))
-             (combined
-              (bitwise-ior (vector-ref union-actions terminal)
-                           candidate-action)))
-        (and (or (single-action? combined)
-                 (= candidate-action combined)
-                 (let member-loop ((index 0))
-                   (and (< index (ExtensibleVector-fill-pointer members))
-                        (or (= combined
-                               (vector-ref
-                                (vector-ref
-                                 action-masks
-                                 (ExtensibleVector-ref members index))
-                                terminal))
-                            (member-loop (+ index 1))))))
-             (terminal-loop (+ terminal 1)))))))
+(def (safe-to-add? members (union-actions : :vector) (candidate : :fixnum)
+                   (action-masks : :vector) (terminal-count : :fixnum))
+  => :boolean
+  (if (let terminal-loop ((terminal 0))
+        (if (= terminal terminal-count)
+          #t
+          (let* ((candidate-action
+                  (vector-ref (vector-ref action-masks candidate) terminal))
+                 (combined
+                  (bitwise-ior (vector-ref union-actions terminal)
+                               candidate-action)))
+            (and (or (single-action? combined)
+                     (= candidate-action combined)
+                     (let member-loop ((index 0))
+                       (and (< index (ExtensibleVector-fill-pointer members))
+                            (or (= combined
+                                   (vector-ref
+                                    (vector-ref
+                                     action-masks
+                                     (ExtensibleVector-ref members index))
+                                    terminal))
+                                (member-loop (+ index 1))))))
+                 (terminal-loop (+ terminal 1))))))
+    #t #f))
 
-(def (make-group state action-masks)
+(def (make-group (state : :fixnum) (action-masks : :vector)) => :vector
   (let (members (list->ExtensibleVector '()))
     (ExtensibleVector-push! members state)
     (vector members
             (vector-copy (vector-ref action-masks state)))))
 
-(def (pack-canonical-states group-key action-masks state-count terminal-count)
+(def (pack-canonical-states (group-key : :procedure) (action-masks : :vector)
+                            (state-count : :fixnum) (terminal-count : :fixnum))
   (let ((groups (list->ExtensibleVector '()))
         (core-groups (make-table test: equal?))
         (ids (make-vector state-count 0)))
@@ -125,7 +130,7 @@
         (state-loop (+ state 1))))
     (values groups ids))))
 
-(def (index-transitions transitions state-count)
+(def (index-transitions (transitions : :list) (state-count : :fixnum))
   (let (rows (make-vector state-count '()))
     (for-each
      (lambda (row)
@@ -140,13 +145,14 @@
         (loop (+ state 1))))
     rows))
 
-(def (transition-signature rows state ids)
+(def (transition-signature (rows : :vector) (state : :fixnum) (ids : :vector))
   (map (lambda (row) (cons (car row) (vector-ref ids (cdr row))))
        (vector-ref rows state)))
 
 ;; Refine by transition targets until every quotient edge has one destination.
 ;; The lookup table and ExtensibleVector handle grouping without list copying.
-(def (refine-canonical-partition ids rows action-masks state-count terminal-count)
+(def (refine-canonical-partition (ids : :vector) (rows : :vector) (action-masks : :vector)
+                                 (state-count : :fixnum) (terminal-count : :fixnum))
   ;; A transition split can remove the canonical member that witnessed an
   ;; earlier conflict union. Re-admit each new bucket against its own members;
   ;; retaining the old group in the key prevents any cross-group merge.
@@ -155,9 +161,10 @@
      (cons (vector-ref ids state) (transition-signature rows state ids)))
    action-masks state-count terminal-count))
 
-(def (materialize-partition groups ids states lookaheads offsets rows
-                            terminal-values layout core-symbols
-                            canonical-visits)
+(def (materialize-partition groups (ids : :vector) (states : :vector) (lookaheads : :vector)
+                            (offsets : :vector) (rows : :vector)
+                            (terminal-values : :vector) layout (core-symbols : :vector)
+                            (canonical-visits : :fixnum))
   (let* ((count (ExtensibleVector-fill-pointer groups))
          (merged-states (make-vector count '()))
          (merged-offsets (make-vector (+ count 1) 0))
@@ -209,7 +216,8 @@
               (reverse merged-transitions) terminal-values layout core-symbols
               canonical-visits node-count))))
 
-(def (build-states-via-partitioned-lr1 productions table first nullable)
+(def (build-states-via-partitioned-lr1 (productions : :list) (table : :vector)
+                                       (first : :table) (nullable : :table))
   (let-values (((states state-count lookaheads offsets transitions
                         terminal-values layout core-symbols
                         canonical-visits item-visits)

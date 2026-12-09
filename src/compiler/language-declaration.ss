@@ -8,7 +8,7 @@
 ;; Runtime syntax bindings remain owned by the public hygienic macro. Keeping
 ;; them as operands also prevents compiler-service bindings from leaking into
 ;; the generated parser's dependency graph.
-(def (expand-language-declaration stx expand-text-rows
+(def (expand-language-declaration stx (expand-text-rows : :procedure)
                                   assembly descriptor author begin-binding define-binding)
   (expand-lexical-language-syntax
    stx expand-text-rows compile-parser bind-grammar-ir

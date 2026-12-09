@@ -22,5 +22,5 @@
       (error "native link has no owned Gerbil-selected object" module selected))
     selected))
 
-(def (native-module-link-options modules)
+(def (native-module-link-options (modules : :list))
   (string-join (map native-module-object modules) " "))

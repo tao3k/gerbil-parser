@@ -1,7 +1,7 @@
 ;;; -*- Gerbil -*-
 ;;; Engine-owned static strategy data, never request buffers or mutable slots.
 (import (only-in ./event-fold-state-frame.ss prepare-fold-state-layout))
-(export prepare-event-fold-program fold-initial-states snapshot-fold-data event-fold-program?
+(export event-fold-program prepare-event-fold-program fold-initial-states snapshot-fold-data event-fold-program?
         event-fold-program-root event-fold-program-layout
         event-fold-program-line-forms event-fold-program-finish-forms
         event-fold-program-helpers
@@ -35,7 +35,7 @@
        (else (error "event fold program requires closed data"))))
     (copy value)))
 
-(def (fold-initial-states initial)
+(def (fold-initial-states (initial : :list))
   (map (lambda (entry)
           (unless (and (list? entry) (= (length entry) 2) (symbol? (car entry))
                        (or (boolean? (cadr entry))
@@ -45,10 +45,11 @@
           (cons (car entry) (if (equal? (cadr entry) '(uint-stack)) '() (cadr entry))))
        initial))
 
-(def (initial-layout initial)
+(def (initial-layout (initial : :list))
   (prepare-fold-state-layout (fold-initial-states initial)))
 
 (def (prepare-event-fold-program root initial line-forms finish-forms (helpers '()))
+  => event-fold-program
   (let* ((owned (snapshot-fold-data (list root initial line-forms finish-forms helpers)))
          (directory (make-table test: eq?)))
     (for-each
@@ -65,5 +66,5 @@
     (make-event-fold-program (car owned) (initial-layout (cadr owned))
                             (caddr owned) (cadddr owned) directory)))
 
-(def (fold-helper-ref helpers name)
+(def (fold-helper-ref (helpers : :table) (name : :symbol))
   (table-ref helpers name #f))

@@ -3,7 +3,7 @@
 
 (import (only-in ../schema +language-grammar-schema+))
 
-(export +language-grammar-schema+
+(export language-grammar +language-grammar-schema+
         language-grammar?
         make-language-grammar language-grammar-with-identity
         language-grammar-language
@@ -24,16 +24,16 @@
   transparent: #t)
 
 (defstruct language-parser-policy (identity branch-budget cst-validator)
-  transparent: #t)
+  transparent: #t final: #t)
 
 ;;; Preserve the ordinary descriptor layout and its eight-argument constructor.
 ;;; A policy is admitted once and cannot be supplied as an unchecked loader slot.
-(defstruct (policy-language-grammar language-grammar) (policy) transparent: #t)
+(defstruct (policy-language-grammar language-grammar) (policy) transparent: #t final: #t)
 
 (def (language-grammar-parser-policy grammar)
   (and (policy-language-grammar? grammar) (policy-language-grammar-policy grammar)))
 
-(def (copy-language-grammar grammar observability policy)
+(def (copy-language-grammar (grammar : language-grammar) observability policy)
   (let (fields (list (language-grammar-schema grammar)
                     (language-grammar-language grammar)
                     (language-grammar-version grammar)
@@ -56,7 +56,7 @@
    (make-language-parser-policy identity branch-budget cst-validator)))
 
 ;;; Scheme CST callbacks have no portable lowering yet. Reject before emission.
-(def (require-portable-language-policy! grammar)
+(def (require-portable-language-policy! (grammar : language-grammar)) => language-grammar
   (let (policy (language-grammar-parser-policy grammar))
     (when policy
       (error "language parser policy is unsupported by standalone Rust AOT"
@@ -64,11 +64,11 @@
   grammar)
 
 ;;; Observability changes preserve the recognition and validation policy.
-(def (language-grammar-with-observability grammar observability)
+(def (language-grammar-with-observability (grammar : language-grammar) observability)
   (copy-language-grammar grammar observability (language-grammar-parser-policy grammar)))
 
 ;;; Bind release identity after syntax compilation; preserve machine and policy.
-(def (language-grammar-with-identity definition language version contract)
+(def (language-grammar-with-identity (definition : language-grammar) (language : :string) (version : :string) (contract : :string))
   (let ((policy (language-grammar-parser-policy definition))
         (fields (list (language-grammar-schema definition)
                       (string-copy language) (string-copy version) (string-copy contract)

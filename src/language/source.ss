@@ -32,7 +32,7 @@
                     (lambda (port) (write (list language version contract recipe) port))))
      (source-engine-scanner engine) (source-engine-parse engine)
      (source-engine-factory engine) (source-engine-receipt engine) (source-engine-results engine) (source-engine-root-kind engine) (source-engine-program engine)))))
-(def (source-language-contextual-ir descriptor)
+(def (source-language-contextual-ir (descriptor :~ source-language?))
   (contextual-program-ir (source-language-program descriptor)))
 (def (declare-source-syntax strategy)
   (let-values (((recipe engine) (bind-source-strategy strategy)))

@@ -3,7 +3,8 @@
 
 (import (only-in ../runtime/parse-cost with-parser-cost-stage)
         (only-in ./schema +event-abi-version+ +artifact-abi-version+ +abi-descriptor-schema+ +abi-error-schema+)
-        (only-in ./language-abi-context prepare-language-abi-context language-abi-context?
+        (only-in ./language-abi-context language-abi-context
+                 prepare-language-abi-context language-abi-context?
                  descriptor-section abi-terminal-rows language-abi-context-id
                  language-abi-context-descriptor language-abi-context-parser language-abi-context-field-symbols
                  language-abi-context-plan language-abi-context-plan-set!
@@ -41,12 +42,12 @@
           (call-with-output-string
            (lambda (port) (display-exception exception port)))))))
 
-(def (syntax-kind->datum row)
+(def (syntax-kind->datum (row : :pair)) => :vector
   (vector (symbol->string (car row))
           (symbol->string (cadr row))
           (list->vector (map symbol->string (caddr row)))))
 
-(def (terminal->datum row)
+(def (terminal->datum (row : :pair)) => :vector
   (vector (symbol->string (car row))
           (symbol->string (cadr row))))
 
@@ -55,9 +56,9 @@
 
 ;; One bounded buffer crosses the C ABI. Token lexemes remain zero-copy source
 ;; slices, represented by their byte ranges instead of duplicated strings.
-(def (abi-parse-binary-payload language source)
+(def (abi-parse-binary-payload (language : language-abi-context) (source : :string))
   (abi-artifact-binary-payload language ((language-abi-context-parser language) source)))
-(def (abi-artifact-binary-payload language artifact)
+(def (abi-artifact-binary-payload (language : language-abi-context) (artifact : :list))
   (let* ((events (parse-artifact-events artifact))
          (event-count (length events))
          (payload (make-u8vector
@@ -83,7 +84,7 @@
 
 ;;; Publish before returning history: any transport/admission exception leaves
 ;;; the handle's previous history untouched. Syntax rejection remains GPA1.
-(def (abi-parse-binary-payload/bytes/session language bytes previous)
+(def (abi-parse-binary-payload/bytes/session (language : language-abi-context) bytes previous)
   (let (descriptor (language-abi-context-descriptor language))
     (if (source-language? descriptor)
       (let* ((session (parse-source-language/session descriptor (with-parser-cost-stage 'utf8-decode ((language-abi-context-source-admission language) bytes)) previous))
@@ -92,7 +93,7 @@
         (values payload (source-language-session-history session)))
       (values (abi-parse-binary-payload/bytes language bytes) #f))))
 
-(def (abi-parse-binary-payload/bytes language bytes)
+(def (abi-parse-binary-payload/bytes (language : language-abi-context) bytes)
   (let (source ((language-abi-context-source-admission language) bytes))
     (let (plan (language-abi-context-plan language))
       (if (or (not plan)
@@ -121,7 +122,7 @@
                    (u8vector-u32-set! payload 8 1 little)
                    payload))))))))))
 
-(def (abi-descriptor-payload language)
+(def (abi-descriptor-payload (language : language-abi-context))
   (let (payload
         (hash (schema +abi-descriptor-schema+)
          (language (language-abi-context-id language))

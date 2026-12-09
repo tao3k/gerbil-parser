@@ -97,7 +97,6 @@
   ((_ source offset expression)
    (lexical-end/primitive source offset expression)))
 
-;; : (-> (OrFalse Fixnum) (OrFalse Fixnum) (OrFalse Fixnum))
 (def (prefer-longest-end current candidate)
   (cond
    ((not current) candidate)
@@ -261,7 +260,6 @@
   ((_ _ch _expression) #f))
 
 ;; prefer-ranked-match
-;;   : (-> (OrFalse List) (OrFalse List) (OrFalse List))
 ;;   | doc m%
 ;;       Chooses one scanner match by length, precedence, then declaration.
 ;;
@@ -296,8 +294,8 @@
 ;;; branch per literal.  Capability checks run only while preparing interned LR
 ;;; lexical modes, so SRFI-1's maintained list search avoids code-size growth
 ;;; without entering the source-scanning hot path.
-(def (lexical-literal-admitted? literal values case-insensitive?)
-  (member literal values (if case-insensitive? string-ci=? string=?)))
+(def (lexical-literal-admitted? (literal :- :string) (items :- :list) (case-insensitive? :- :boolean)) => :boolean
+  (if (member literal items (if case-insensitive? string-ci=? string=?)) #t #f))
 
 ;;; AOT capability predicate for literal-producing lexical algebra. Runtime
 ;;; mode selection never probes scanners with synthetic input: closed literal
@@ -340,7 +338,8 @@
 ;;; interned LR mode; the scanner remains the ordinary generated lexical rule.
 ;;; Literal rules share construction code; their trie scanning remains unchanged.
 ;;; These predicates run during mode preparation, outside token traversal.
-(def (make-generated-literal-rule name literals rank extras case-insensitive?)
+(def (make-generated-literal-rule (name :- :symbol) (literals :- :list) (rank :- :fixnum)
+                                  (extras :- :list) (case-insensitive? :- :boolean)) => :vector
   (vector
    (lambda (terminals)
      (or (not terminals) (memq name extras)

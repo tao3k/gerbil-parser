@@ -43,44 +43,46 @@
 ;;; The native UTF-8 encoder retains its ownership of character conversion.
 ;;; Its valid widths keep private write indices within the allocated buffer;
 ;;; only that bounded builder uses the native setter. Token reads stay checked.
-(def (make-layout-columns source)
+(def (make-layout-columns (source :- :string))
   (let* ((bytes (string->utf8 source)) (size (+ (u8vector-length bytes) 1)))
     (if (<= (string-length source) (quotient #xffffffff 8))
       (build-layout-columns bytes (make-u32vector size 0) ##u32vector-set!)
       (build-layout-columns bytes (make-vector size 0) vector-set!))))
 
-(def (layout-column-ref columns offset)
+(def (layout-column-ref columns (offset :- :fixnum))
   (if (u32vector? columns)
     (u32vector-ref columns offset)
     (vector-ref columns offset)))
 
-(def (layout-token-column token)
+(def (layout-token-column (token :- :vector))
   (let (columns (current-layout-columns))
     (and columns (layout-column-ref columns (token-start token)))))
 
-(def (layout-token-end-column token)
+(def (layout-token-end-column (token :- :vector))
   ;; JavaCC uses the final characters column, not the exclusive token end.
   ;; UTF-8 continuation bytes already carry their leading characters column.
   (layout-column-ref (current-layout-columns) (- (token-end token) 1)))
 
-(def (layout-shift-allowed? token)
+(def (layout-shift-allowed? (token :- :vector)) => :boolean
   (let (frames (current-layout-frames))
-    (or (null? frames)
-        (> (layout-token-column token) (caar frames)))))
+    (if (or (null? frames)
+            (> (layout-token-column token) (caar frames)))
+      #t #f)))
 
-(def (layout-marker-eligible? role token)
+(def (layout-marker-eligible? (role :- :symbol) (token :- :vector)) => :boolean
   (let ((frames (current-layout-frames))
         (column (layout-token-column token)))
-    (case role
-      ((layout-start)
-       (or (null? frames) (> column (caar frames))))
-      ((layout-next)
-       (and (pair? frames)
-            (= (layout-token-end-column token) (caar frames))
-            (equal? (token-lexeme token) (cdar frames))))
-      (else #f))))
+    (if (case role
+          ((layout-start)
+           (or (null? frames) (> column (caar frames))))
+          ((layout-next)
+           (and (pair? frames)
+                (= (layout-token-end-column token) (caar frames))
+                (equal? (token-lexeme token) (cdar frames))))
+          (else #f))
+      #t #f)))
 
-(def (layout-after-shift role token)
+(def (layout-after-shift (role :- :symbol) (token :- :vector))
   (if (eq? role 'layout-start)
     (cons (cons (layout-token-end-column token)
                 (token-lexeme token))
@@ -96,7 +98,7 @@
                       (member (token-lexeme next-token) boundaries))))
          (cdr frames))))
 
-(def (layout-ordinary-entry entry shift-allowed?)
+(def (layout-ordinary-entry entry (shift-allowed? :- :boolean))
   (if (or (not entry) shift-allowed?)
     (if (and entry (eq? (cadr entry) 'layout-guard))
       (cons (car entry) (caddr entry)) entry)
@@ -114,7 +116,7 @@
                  (else (cons (car entry) (cons 'fork admitted))))))
         (else entry)))))
 
-(def (layout-mark-action action role)
+(def (layout-mark-action (action :- :pair) (role :- :symbol))
   (case (car action)
     ((layout-guard) (layout-mark-action (cadr action) role))
     ((shift) (list 'layout-shift role (cadr action)))
@@ -124,12 +126,12 @@
                 (cdr action))))
     (else action)))
 
-(def (layout-mark-entry entry role)
+(def (layout-mark-entry entry (role :- :symbol))
   (and entry
        (let (action (layout-mark-action (cdr entry) role))
          (if (eq? action (cdr entry)) entry (cons (car entry) action)))))
 
-(def (layout-current-action-row row token case-insensitive?)
+(def (layout-current-action-row row (token :- :vector) (case-insensitive? :- :boolean))
   (let* ((lexeme (token-lexeme token))
          (next-entry (lookup-layout-next-action-entry row lexeme))
          (next (and next-entry (layout-marker-eligible? 'layout-next token)
@@ -151,7 +153,7 @@
 
 ;;; Layout action projections are grammar constants. Prepare both eligibility
 ;;; outcomes once; requests retain only columns and branch-local frames.
-(def (layout-project-entry entry allowed?)
+(def (layout-project-entry (entry :- :pair) (allowed? :- :boolean))
   (case (cadr (car entry))
     ((eof) entry)
     ((layout-start layout-next)
@@ -166,7 +168,9 @@
          ;; avoid even the prepared hash lookup on the dominant LR action.
          (if (eq? (cadr entry) 'reduce) entry (table-ref pool entry entry)))))
 
-(def (prepared-layout-current-action-row row allowed blocked token case-insensitive? columns frames)
+(def (prepared-layout-current-action-row row (allowed :- :table) (blocked :- :table)
+                                         (token :- :vector) (case-insensitive? :- :boolean)
+                                         columns (frames :- :list))
   (let* ((lexeme (token-lexeme token))
          (next (lookup-layout-next-action-entry row lexeme)))
     (or (and next (pair? frames)
@@ -189,7 +193,7 @@
                   (layout-projected-entry blocked next)
                   (layout-projected-entry blocked start))))))))
 
-(def (prepare-layout-action-selector rows original case-insensitive?)
+(def (prepare-layout-action-selector (rows :- :vector) (original :- :vector) (case-insensitive? :- :boolean)) => :procedure
   (let ((allowed (make-table test: eq?)) (blocked (make-table test: eq?)))
     (let loop ((state 0))
       (when (< state (vector-length rows))

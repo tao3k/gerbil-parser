@@ -1,8 +1,7 @@
 ;;; The native Record owns field types, inheritance, defaults and normalization.
 (import (only-in :std/list/list delete-duplicates/hash)
         (only-in :clan/poo/object .cc .get .ref)
-        (only-in :clan/poo/mop define-type Fun Object Bool Type. element?)
-        (only-in :clan/poo/type Record List Pair Symbol String Exactly Or))
+        (only-in :clan/poo/type define-type Fun Object Bool Type. element? Record List Pair Symbol String Exactly Or))
 (import (only-in ../grammar/declaration-types GrammarContract +grammar-ir-schema+ ParserList)
         (only-in ../grammar/algebra grammar-expression?)
         (only-in ../grammar/lexical-algebra lexical-expression?))
@@ -24,7 +23,7 @@
 (def SectionRows (List (Pair Symbol ParserList)))
 (def ConflictPolicy (Or (Exactly 'reject) (Exactly 'glr)))
 (def ExtraRows (List (Pair Symbol (Exactly '()))))
-(def (grammar-ir-section? entry)
+(def (grammar-ir-section? entry) => :boolean
   (let (type
     (case (car entry)
       ((schema compositionDigest) String)
@@ -36,7 +35,7 @@
       ((extras) ExtraRows)
       ((syntax-kinds terminals keywords parser-entrypoints recoveries flow) SectionRows)
       (else #f)))
-    (and type (element? type (cdr entry)))))
+    (if (and type (element? type (cdr entry))) #t #f)))
 (define-type (GrammarIR @ Type.)
   .element?: (lambda (value)
     (and (element? GrammarIRRows value)

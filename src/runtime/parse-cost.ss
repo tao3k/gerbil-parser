@@ -2,10 +2,10 @@
 (export current-parser-cost-observer with-parser-cost-stage admit-parser-allocation)
 ;; The SDK allocation counter includes occupied still objects and may fall at GC.
 ;; Retain the raw delta separately; admit an allocation comparison only without GC.
-(def (admit-parser-allocation delta collections)
+(def (admit-parser-allocation (delta :- :real) (collections :- :real))
   (and (zero? collections) (>= delta 0) delta))
 (def current-parser-cost-observer (make-parameter #f))
-(def (call-with-parser-cost-stage observer name thunk)
+(def (call-with-parser-cost-stage (observer :- :procedure) (name :- :symbol) (thunk :- :procedure))
   (let ((before (##process-statistics))
         (started (##current-time-point))
         (completed? #f))

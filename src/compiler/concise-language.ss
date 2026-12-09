@@ -11,19 +11,21 @@
         (only-in ./concise-elaboration elaborate-concise-declaration))
 (export expand-lexical-language-syntax lower-source-rule-overlays lower-source-rule-precedences)
 
-(def (expand-concise-language-syntax stx expand-lexical-rows compile-parser bind-grammar-ir
+(def (expand-concise-language-syntax stx (expand-lexical-rows : :procedure)
+                                      (compile-parser : :procedure) (bind-grammar-ir : :procedure)
                                       assembly-binding descriptor-binding
                                       author-entry begin-entry define-entry author-syntax)
-  (def (syntax-failure-at message offending)
+  (def (syntax-failure-at (message : :string) offending)
     (raise-syntax-error #f message offending author-syntax))
-  (def (syntax-failure message) (syntax-failure-at message stx))
-  (def (require condition message)
+  (def (syntax-failure (message : :string)) (syntax-failure-at message stx))
+  (def (require condition (message : :string))
     (unless condition (syntax-failure message)))
   (def (unique values)
-    (delete-duplicates/hash values))
+    (using ((values : :list))
+      (delete-duplicates/hash values)))
   ;; Admit each section independently. Nesting all repeated-row patterns in
   ;; one matcher makes compiler analysis revisit their shared continuation.
-  (def (section-arguments row tag count)
+  (def (section-arguments row (tag : :symbol) count)
     (let (items (and (stx-list? row) (syntax->list row)))
       (unless (and (pair? items) (eq? (syntax->datum (car items)) tag)
                    (or (not count) (= (length (cdr items)) count)))
@@ -47,7 +49,7 @@
        (require (= (length names) (length (unique names)))
                 "duplicate concise language option")
        (let (sections (map cons names rows))
-         (def (section name default count)
+         (def (section (name : :symbol) (default : :list) count)
            (let (row (assq name sections))
              (section-arguments (if row (cdr row) (datum->syntax #'prefix default))
                                 name count)))
@@ -67,7 +69,8 @@
 ;;; The public lexical vocabulary owns syntax policy; rule elaboration and
 ;;; publication remain in the common compiler. No release identity or VM flow
 ;;; is accepted from the author declaration.
-(def (expand-lexical-language-syntax stx expand-lexical-rows compile-parser bind-grammar-ir
+(def (expand-lexical-language-syntax stx (expand-lexical-rows : :procedure)
+                                     (compile-parser : :procedure) (bind-grammar-ir : :procedure)
                                      assembly-binding descriptor-binding
                                      author-entry begin-entry define-entry)
   (syntax-case stx ()

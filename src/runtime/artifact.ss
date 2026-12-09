@@ -294,7 +294,7 @@
               ;; opening ID is retained by the traversal frame, including the
               ;; iterative depth fallback, rather than a second node-ID stack.
               (unless (integer? node-id) (error "event node has no opening ID"))
-              (let (end (if (= node-id 0) source-byte-length position))
+              (let (end (if (eqv? node-id 0) source-byte-length position))
                 (emit-trivia-until! end)
                 (node-emitter 'finish-node node-id name end)))
              ((open-field)
